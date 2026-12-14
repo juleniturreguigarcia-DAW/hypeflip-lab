@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Guía HypeFlip · del Tema 1 al proyecto completo</title>
+<link rel="stylesheet" href="../css/style.css">
+<style>
+main h3{color:var(--warn);margin:22px 0 6px}
+.tip,.trap,.mental{border-left:4px solid var(--accent);background:#0b1224;padding:10px 14px;border-radius:0 8px 8px 0;margin:12px 0}
+.trap{border-color:var(--danger)}.mental{border-color:var(--ok)}
+.tip b:first-child,.trap b:first-child,.mental b:first-child{display:block;margin-bottom:2px}
+details.q{background:#0b1224;border:1px solid var(--panel2);border-radius:8px;padding:10px 14px;margin:10px 0}
+details.q summary{cursor:pointer;font-weight:bold;color:var(--warn)}
+details.q p{margin:8px 0 0;color:var(--muted)}
+.flow{font-family:Consolas,monospace;background:#020617;border-radius:8px;padding:12px;white-space:pre;overflow:auto}
+.ln{color:var(--muted)}
+nav.toc a{font-size:.9rem}
+li{margin:4px 0}
+</style></head>
+<body>
+<header><h1>Guía de HypeFlip</h1><div class="subtitle">Del Tema 1 (bucles, arrays) a un proyecto completo con clases, interfaces y capas</div></header>
+<div class="layout">
+<nav class="toc" aria-label="Índice"><h3>Índice</h3>
+<a href="../index.html">← HypeFlip Lab</a>
+<a href="#mapa">0 · Mapa y puente desde el Tema 1</a>
+<a href="#clases">1 · Clases y objetos (modelo)</a>
+<a href="#enum">2 · Enum</a>
+<a href="#refs">3 · Referencias, null, == vs equals</a>
+<a href="#listas">4 · List / ArrayList y copias</a>
+<a href="#interfaz">5 · Interfaces y polimorfismo</a>
+<a href="#dao">6 · El DAO en memoria, línea a línea</a>
+<a href="#fechas">7 · Fechas con LocalDate</a>
+<a href="#controlador">8 · El controlador</a>
+<a href="#vista">9 · Vista, Main y flujo completo</a>
+<a href="#trampas">10 · Bugs reales y examen final</a>
+</nav>
+<main>
+
+<!-- ============ 0 ============ -->
+<section class="panel" id="mapa"><h2>0 · Mapa general y puente desde el Tema 1</h2>
+<p>En el Tema 1 pensabas así: <b>datos sueltos</b> (variables, arrays) + <b>un programa largo</b> que los recorre con bucles. Todo vive en <code>main</code>. Funciona, pero cuando el programa crece se vuelve imposible de mantener: no sabes dónde está la regla de "no vender dos veces", ni dónde se guarda nada.</p>
+<p>El Tema 2 cambia <b>una sola idea</b>: <b>cada cosa tiene su sitio y su responsabilidad</b>. Los bucles siguen ahí (los verás dentro de <code>buscarPorSKU</code>), pero ahora están escondidos dentro de métodos con nombre, en clases con un trabajo concreto.</p>
+
+<h3>Tabla de traducción Tema 1 → HypeFlip</h3>
+<table>
+<tr><th>Antes (Tema 1)</th><th>Ahora (HypeFlip)</th><th>Qué ganas</th></tr>
+<tr><td>7 variables sueltas (<code>sku</code>, <code>nombre</code>, <code>precio</code>…) o 7 arrays paralelos</td><td>Una clase <code>Articulo</code> con 7 campos</td><td>Un artículo es <i>una cosa</i>, no 7 trozos</td></tr>
+<tr><td>String <code>"STOCK"</code> / <code>"SOLD"</code> y un <code>if</code> que compara texto</td><td><code>enum EstadoArticulo</code></td><td>El compilador impide <code>"SOLDD"</code></td></tr>
+<tr><td>Array de tamaño fijo <code>Articulo[100]</code></td><td><code>ArrayList&lt;Articulo&gt;</code></td><td>Crece solo, métodos <code>add/remove/size</code></td></tr>
+<tr><td>Bucle <code>for</code> escrito donde haga falta (copiado y pegado)</td><td>Un método <code>buscarPorSKU</code> que lo contiene</td><td>Se escribe una vez, se usa en 10 sitios</td></tr>
+<tr><td>Todo en <code>main</code></td><td>app / controller / dao / model / view</td><td>Cambiar la pantalla no toca las reglas</td></tr>
+<tr><td>Guardar = "el array de <code>main</code>"</td><td>Interfaz <code>ArticuloDAO</code> + implementación</td><td>Cambiar memoria por fichero o BBDD sin tocar el resto</td></tr>
+</table>
+
+<h3>Las 5 capas (el mapa que debes memorizar)</h3>
+<div class="flow">  app/Main            "arma las piezas" y arranca (único sitio con new de DAOs)
+     │
+     ▼
+  view/VistaConsola   habla con el USUARIO (Scanner, System.out). Sin reglas de negocio.
+     │ llama a
+     ▼
+  controller/TiendaController   REGLAS: validar, decidir, coordinar varios DAOs.
+     │ llama a (por la INTERFAZ)
+     ▼
+  dao/ArticuloDAO (interface) ◄── ArticuloDAOMemoria (implementación)
+     │ guarda/devuelve
+     ▼
+  model/Articulo, Categoria, Venta, EstadoArticulo   (los DATOS)</div>
+<div class="mental"><b>Regla de oro de dependencias</b>Las flechas solo bajan. El modelo no sabe que existe el DAO; el DAO no sabe que existe el controlador; el controlador no sabe que existe la vista. Si algún día ves <code>System.out</code> dentro del controlador, está mal colocado.</div>
+
+<details class="q"><summary>/grill-me · ¿Qué capa tocarías para… (a) añadir el campo "talla"? (b) guardar en un fichero? (c) cambiar el menú? (d) prohibir vender por debajo del precio de compra?</summary>
+<p>(a) Modelo (<code>Articulo</code>) y, como consecuencia, constructor del controlador y vista que lo pide. (b) Una nueva clase <code>ArticuloDAOFichero implements ArticuloDAO</code> y cambiar UNA línea en <code>Main</code>. (c) Solo <code>VistaConsola</code>. (d) Controlador (<code>venderArticulo</code>): es una regla de negocio, no de pantalla ni de almacenamiento.</p></details>
+</section>
+
+<!-- ============ 1 ============ -->
+<section class="panel" id="clases"><h2>1 · Clases y objetos: el modelo</h2>
+<h3>Qué es y qué problema resuelve</h3>
+<p>Una <b>clase</b> es un <i>molde</i>: describe qué datos tiene una cosa (campos) y qué sabe hacer (métodos). Un <b>objeto</b> es una pieza concreta fabricada con ese molde (<code>new</code>). Problema que resuelve: agrupar los 7 datos de un artículo para moverlos juntos y protegerlos.</p>
+
+<h3>Ejemplo 1 · lo mínimo</h3>
+<pre>public class Categoria {
+    private final int id;          // (1)
+    private final String nombre;   // (1)
+
+    public Categoria(int id, String nombre) {   // (2)
+        this.id = id;                           // (3)
+        this.nombre = nombre;
+    }
+
+    public int getId()        { return id; }       // (4)
+    public String getNombre() { return nombre; }
+
+    @Override
+    public String toString() { return this.id + " - " + this.nombre; }  // (5)
+}</pre>
+<ol>
+<li><b>Campos <code>private final</code></b>: <code>private</code> = solo esta clase los toca directamente. <code>final</code> = se asignan una vez (en el constructor) y no cambian nunca. Una categoría no cambia de id: por eso no hay <code>setId</code>.</li>
+<li><b>Constructor</b>: mismo nombre que la clase, sin tipo de retorno. Se ejecuta al hacer <code>new Categoria(1,"Ropa")</code>.</li>
+<li><b><code>this.id = id</code></b>: el <code>id</code> de la derecha es el <i>parámetro</i>; <code>this.id</code> es el <i>campo</i> del objeto. Sin <code>this</code>, Java entendería parámetro = parámetro y el campo se quedaría a 0.</li>
+<li><b>Getters</b>: la puerta de lectura. El exterior ve el valor pero no puede reasignarlo.</li>
+<li><b><code>toString()</code></b>: lo que se imprime si haces <code>System.out.println(categoria)</code>. <code>@Override</code> avisa de que sobrescribes el de <code>Object</code> (si te equivocas de nombre, el compilador protesta).</li>
+</ol>
+
+<h3>Ejemplo 2 · usarlo</h3>
+<pre>Categoria c = new Categoria(1, "Zapatillas");
+System.out.println(c);          // "1 - Zapatillas"  (llama a toString)
+System.out.println(c.getId());  // 1
+// c.id = 5;        ← NO COMPILA: id es private
+// c.nombre = "X";  ← NO COMPILA: además es final</pre>
+
+<h3>Ejemplo 3 · del repo: <code>Articulo</code> (mutable) y <code>Venta</code> (inmutable)</h3>
+<pre>public class Articulo {
+    private String sku;  private String nombre;  private String marca;
+    private double precioAdquisicion;
+    private LocalDate fechaAdquisicion;
+    private EstadoArticulo estado;     // ← un enum (bloque 2)
+    private Categoria categoria;       // ← un OBJETO dentro de otro (composición)
+    ...
+}
+public class Venta {
+    private final int id;
+    private final Articulo articulo;   // la venta "apunta" al artículo vendido
+    private final double precioVenta;
+    private final LocalDate fechaVenta;
+    public double getBeneficio() { return this.precioVenta - this.articulo.getPrecioAdquisicion(); }
+    public long getDiasEnStock() { return this.articulo.getFechaAdquisicion().until(this.fechaVenta, ChronoUnit.DAYS); }
+}</pre>
+<p><b>Línea a línea de <code>getBeneficio</code>:</b> no hay campo <code>beneficio</code>; se <i>calcula</i> cada vez. Así nunca queda desincronizado si cambia el precio. <code>this.articulo.getPrecioAdquisicion()</code> es una cadena: de la Venta voy a su Artículo y le pregunto el precio.</p>
+
+<div class="tip"><b>¿Por qué unas clases tienen setters y otras no?</b><code>Articulo</code> cambia de vida (pasa de STOCK a SOLD, se retoca el precio), así que tiene setters. <code>Categoria</code> y <code>Venta</code> son "hechos" que no deben cambiar: todo <code>final</code>, sin setters. Pregunta de diseño: <i>¿esto puede cambiar legítimamente?</i></div>
+
+<h3>Encapsulación: setter con validación</h3>
+<pre>public void setPrecioAdquisicion(double precioAdquisicion) {
+    if (this.precioAdquisicion &lt; 0){                       // ← mira bien esta línea
+        System.err.println("El precio de adquisición NO PUEDE SER NEGATIVO");
+    } else {
+        this.precioAdquisicion = precioAdquisicion;
+    }
+}</pre>
+<div class="trap"><b>Bug real del repo</b>La condición mira <code>this.precioAdquisicion</code> (el valor <i>viejo</i> del campo) y no el parámetro <code>precioAdquisicion</code>. Resultado: <code>setPrecioAdquisicion(-50)</code> sobre un artículo de 180 € SÍ asigna -50. Lo salva (por casualidad) que el controlador ya valida <code>nuevoPrecio &lt; 0</code> antes. Arreglo: <code>if (precioAdquisicion &lt; 0)</code>. Lección: dos <code>precioAdquisicion</code> con el mismo nombre (campo y parámetro) es justo la trampa que <code>this</code> existe para distinguir.</div>
+
+<h3>Analogías</h3>
+<ul>
+<li><b>Molde y galletas:</b> clase = cortador; objetos = galletas. Cada galleta tiene su propio chocolate (campos) aunque el molde sea el mismo.</li>
+<li><b>Ficha de socio:</b> una ficha con casillas (campos). <code>private</code> = la ficha está en el cajón del archivero; solo el bibliotecario (los métodos) la abre.</li>
+<li><b>Tema 1:</b> un registro/fila de una tabla. Antes tenías 7 columnas sueltas; ahora la fila es un objeto.</li>
+</ul>
+
+<details class="q"><summary>/grill-me · ¿Por qué <code>Venta</code> guarda el <code>Articulo</code> entero y no solo el SKU? ¿Qué te da y qué riesgo trae?</summary>
+<p>Te da acceso directo a precio de compra y fecha para calcular beneficio y días sin ir a buscar al DAO. Riesgo: es una <b>referencia</b> al mismo objeto, no una copia. Si el precio del artículo cambiara después de vender, el beneficio de la venta cambiaría "con efecto retroactivo". Por eso <code>modificarPrecio</code> solo permite artículos en STOCK (regla que protege este diseño).</p></details>
+<details class="q"><summary>/grill-me · Quito <code>final</code> de los campos de <code>Categoria</code> y dejo todo igual. ¿Se rompe algo? ¿Qué pierdo?</summary>
+<p>No se rompe nada que compile hoy. Pierdes la garantía: cualquiera con un setter podría cambiar el id de una categoría que ya usan 50 artículos. <code>final</code> es documentación que el compilador hace cumplir.</p></details>
+<details class="q"><summary>/grill-me · ¿Qué imprime <code>System.out.println(new Articulo(...))</code> si borro <code>toString</code>?</summary>
+<p>Algo como <code>hypeflip.model.Articulo@1b6d3586</code> (nombre de clase + hash). Inútil para el usuario.</p></details>
+</section>
+
+<!-- ============ 2 ============ -->
+<section class="panel" id="enum"><h2>2 · Enum: un conjunto cerrado de valores</h2>
+<pre>public enum EstadoArticulo { STOCK, SOLD }</pre>
+<p><b>Problema que resuelve:</b> el comentario de <code>Articulo</code> dice <i>"solo debe admitir los valores STOCK o SOLD"</i>. Con <code>String estado</code> nada te lo garantiza: <code>"stok"</code>, <code>"Vendido"</code>, <code>null</code> compilan. Con un enum, solo existen esos dos valores.</p>
+<h3>Ejemplos progresivos</h3>
+<pre>EstadoArticulo e = EstadoArticulo.STOCK;     // se crea llamando a la constante, NO con new
+if (e == EstadoArticulo.SOLD) { ... }        // se compara con == (aquí SÍ es correcto, ver bloque 3)
+System.out.println(e);                       // "STOCK" (toString por defecto = el nombre)
+EstadoArticulo x = EstadoArticulo.valueOf("SOLD");   // texto → enum (lanza excepción si no existe)
+for (EstadoArticulo v : EstadoArticulo.values()) System.out.println(v);  // recorre todos</pre>
+<p>En el repo, dentro del controlador:</p>
+<pre>if (articulo == null || articulo.getEstado() == EstadoArticulo.SOLD) { return false; }  // venderArticulo
+articulo.setEstado(EstadoArticulo.SOLD);</pre>
+<div class="mental"><b>Modelo mental</b>Un enum es un interruptor con posiciones etiquetadas. No puedes poner el interruptor en una posición que no existe. Enlaza con el Tema 1: es lo que hacías con constantes <code>final int ACTIVO = 1;</code> pero con nombre, tipo propio y comprobación del compilador.</div>
+<details class="q"><summary>/grill-me · ¿Por qué comparar enums con <code>==</code> está bien pero comparar Strings con <code>==</code> no?</summary>
+<p>Cada constante de un enum es un <b>único objeto</b> en toda la JVM: dos referencias a <code>SOLD</code> apuntan siempre al mismo. Los Strings pueden ser objetos distintos con el mismo texto (bloque 3).</p></details>
+<details class="q"><summary>/grill-me · Quieres añadir RESERVADO. ¿Qué tocas? ¿Qué podría romperse en silencio?</summary>
+<p>Añades la constante. Todo lo que hacía <code>if (estado == STOCK) ... else {se asume SOLD}</code> pasaría a tratar RESERVADO como vendido sin avisar. Por eso el repo compara explícitamente con <code>== SOLD</code> / <code>== STOCK</code>; revisa cada comparación al ampliar.</p></details>
+</section>
+
+<!-- ============ 3 ============ -->
+<section class="panel" id="refs"><h2>3 · Referencias, <code>null</code> y <code>==</code> vs <code>equals</code></h2>
+<p>Este es el bloque que más "tumba" a quien viene del Tema 1, porque con <code>int</code> y <code>double</code> todo era simple. <b>Con objetos, la variable no contiene el objeto: contiene una flecha hacia él.</b></p>
+<h3>Primitivos vs objetos</h3>
+<pre>int a = 5;  int b = a;  b = 9;          // a sigue valiendo 5 (se copió el VALOR)
+
+Articulo x = new Articulo(...);
+Articulo y = x;                         // y y x apuntan al MISMO objeto
+y.setNombre("Otro");
+System.out.println(x.getNombre());      // "Otro"  ← cambió también "x"</pre>
+<div class="flow">  x ─────┐
+         ├──►  [ Articulo: sku=NK-.. nombre=Otro ... ]   (un solo objeto)
+  y ─────┘</div>
+<p><b>Por qué importa en HypeFlip:</b> <code>buscarPorSKU</code> devuelve <i>el objeto que está dentro de la lista</i>, no una copia. Por eso en <code>modificarPrecio</code> haces <code>articulo.setPrecioAdquisicion(...)</code> y el dato ya cambió en el DAO. (El <code>actualizar</code> posterior es redundante <i>en memoria</i>, pero necesario si el almacén fuera un fichero o BBDD: el comentario del repo lo dice.)</p>
+
+<h3><code>null</code></h3>
+<p><code>null</code> = "esta flecha no apunta a nada". El DAO lo usa para decir "no encontrado". Llamar a un método sobre <code>null</code> lanza <code>NullPointerException</code>. Por eso cada vez que el controlador busca, comprueba antes de usar:</p>
+<pre>Articulo articulo = articuloDAO.buscarPorSKU(sku);
+if (articulo == null || articulo.getEstado() == EstadoArticulo.SOLD) { return false; }
+//     ^^^^^^^^^^^^^^ primero esto…   …y SOLO si no es null se evalúa lo de la derecha</pre>
+<p>El orden importa por el <b>cortocircuito</b> de <code>||</code>: si el primero es verdadero, el segundo ni se evalúa. Invierte el orden y tendrás un <code>NullPointerException</code> con un SKU inexistente.</p>
+
+<h3><code>==</code> vs <code>equals</code></h3>
+<pre>String s1 = new String("abc"), s2 = new String("abc");
+s1 == s2          // false  → ¿son LA MISMA flecha? no, dos objetos distintos
+s1.equals(s2)     // true   → ¿tienen el MISMO contenido? sí
+"NK-1".equalsIgnoreCase("nk-1")   // true → el DAO lo usa para el SKU</pre>
+<div class="mental"><b>Dos DNI</b><code>==</code> pregunta "¿es literalmente la misma tarjeta?". <code>equals</code> pregunta "¿ponen lo mismo?".</div>
+<details class="q"><summary>/grill-me · <code>categoriaDAO.buscarPorId(id) != null</code> en <code>registrarCategoria</code>: ¿qué significa y por qué usa <code>!=</code> y no <code>.equals</code>?</summary>
+<p>Es una pregunta sobre la flecha: "¿apunta a algo?". Se usa <code>==</code>/<code>!=</code> con <code>null</code> siempre (y <code>null.equals(..)</code> explotaría).</p></details>
+<details class="q"><summary>/grill-me · Dos <code>Categoria</code> con mismo id y nombre, ¿<code>==</code> da true? ¿y <code>.equals</code>?</summary>
+<p>Ambos <b>false</b>: <code>Categoria</code> no sobrescribe <code>equals</code>, así que hereda el de <code>Object</code>, que compara identidad. Por eso el DAO compara <code>getId() == id</code> (primitivos) y no objetos.</p></details>
+<details class="q"><summary>/grill-me · Obtienes <code>Articulo a = dao.buscarPorSKU("X")</code>, le haces <code>a.setEstado(SOLD)</code> y NO llamas a <code>actualizar</code>. ¿Queda vendido en el DAO de memoria? ¿Y si fuese el DAO de LocalStorage de <code>dao.js</code>?</summary>
+<p>En memoria, sí (misma referencia). En LocalStorage no: <code>#leer()</code> reconstruye objetos desde JSON en cada llamada, así que modificas una copia que se descarta. Esta diferencia es exactamente la razón de llamar siempre a <code>actualizar</code>.</p></details>
+</section>
+
+<!-- ============ 4 ============ -->
+<section class="panel" id="listas"><h2>4 · <code>List</code> / <code>ArrayList</code>, for-each y copias defensivas</h2>
+<p>Puente con el Tema 1: un <code>ArrayList</code> es "un array que crece". Cambia la sintaxis, no la idea.</p>
+<table>
+<tr><th>Array (Tema 1)</th><th>ArrayList</th></tr>
+<tr><td><code>Articulo[] a = new Articulo[100];</code></td><td><code>List&lt;Articulo&gt; a = new ArrayList&lt;&gt;();</code></td></tr>
+<tr><td><code>a[i]</code></td><td><code>a.get(i)</code></td></tr>
+<tr><td><code>a[i] = x</code></td><td><code>a.set(i, x)</code></td></tr>
+<tr><td><code>a.length</code></td><td><code>a.size()</code></td></tr>
+<tr><td>(a mano: mover y contar)</td><td><code>a.add(x)</code>, <code>a.remove(i)</code>, <code>a.isEmpty()</code></td></tr>
+</table>
+<p><b>Por qué <code>List&lt;Articulo&gt; = new ArrayList&lt;&gt;()</code>:</b> la variable es del tipo general (<code>List</code>, la "interfaz") y el objeto del concreto (<code>ArrayList</code>). Es el mismo principio del DAO (bloque 5) en pequeño.</p>
+
+<h3>Los dos bucles que ves en el repo</h3>
+<pre>// for-each: "para cada artículo de la lista" (cuando no necesitas la posición)
+for (Articulo articulo : this.articulos) {
+    if (articulo.getSku().equalsIgnoreCase(sku)) { return articulo; }   // return corta el bucle Y el método
+}
+return null;     // llegar aquí = no hubo ninguna coincidencia
+
+// for clásico: cuando NECESITAS el índice (para set / remove)
+for (int i = 0; i &lt; this.articulos.size(); i++) {
+    if (this.articulos.get(i).getSku().equalsIgnoreCase(articulo.getSku())) {
+        this.articulos.set(i, articulo);  return true;
+    }
+}
+return false;</pre>
+<div class="tip"><b>Patrón "buscar"</b>Recorre → si coincide, <code>return</code> el elemento → si termina el bucle, <code>return null</code> / <code>false</code>. Es el esquema de <i>búsqueda lineal</i> del Tema 1 con <code>return</code> en vez de <code>break</code>. Lo verás 5 veces en el repo.</div>
+<div class="trap"><b>Trampa en el comentario de <code>CategoriaDAOMemoria</code></b>El intento comentado hace <code>return categorias.get(id)</code>: mezcla <i>id</i> (valor de negocio) con <i>posición</i> en la lista. Si los ids son 1,2,3 la posición 3 no existe. Moraleja: el índice del ArrayList NO es el id.</div>
+
+<h3>Copia defensiva</h3>
+<pre>public List&lt;Articulo&gt; listarTodos() { return new ArrayList&lt;&gt;(this.articulos); }</pre>
+<p>Si devolvieras <code>this.articulos</code> directamente, cualquiera (el controlador, la vista) podría hacer <code>dao.listarTodos().clear()</code> y vaciar el almacén saltándose el DAO. Devolviendo una <i>copia de la lista</i>, borrar de la copia no afecta al original. Es la razón de ser de <code>private final</code> + copia.</p>
+<div class="trap"><b>La copia es superficial</b>La lista nueva es otra, pero <b>contiene los mismos objetos</b> <code>Articulo</code> (bloque 3). Puedes vaciar tu copia sin dañar el DAO, pero <code>copia.get(0).setNombre("x")</code> sí cambia el artículo real.</div>
+
+<h3>Filtrar construyendo una lista nueva (controlador)</h3>
+<pre>List&lt;Articulo&gt; enStock = new ArrayList&lt;&gt;();                 // 1. lista vacía de resultados
+for (Articulo a : articuloDAO.listarTodos()) {                // 2. recorro todo
+    if (a.getEstado() == EstadoArticulo.STOCK) { enStock.add(a); }   // 3. me quedo con los que cumplen
+}
+return enStock;                                               // 4. devuelvo el filtrado</pre>
+<p>Es el patrón <i>acumulador</i> del Tema 1 (<code>suma += x</code>), pero acumulando objetos en vez de números. <code>calcularBeneficioTotal</code> es la versión numérica del mismo esquema.</p>
+
+<details class="q"><summary>/grill-me · Escribe de memoria <code>listarArticulosPorCategoria(int idCategoria)</code>.</summary>
+<p>Lista vacía; for-each sobre <code>listarTodos()</code>; <code>if (a.getCategoria().getId() == idCategoria) add</code>; return. Pregunta extra: ¿qué devuelve si la categoría no existe? Lista vacía (no <code>null</code>): la vista lo trata con <code>isEmpty()</code>.</p></details>
+<details class="q"><summary>/grill-me · <code>eliminar</code> hace <code>remove(i)</code> dentro de un <code>for</code> con índice y luego <code>return true</code>. ¿Por qué no se rompe el bucle al desplazarse los elementos?</summary>
+<p>Porque sale inmediatamente con <code>return</code>. Si siguiese iterando tras borrar, los índices cambiarían y podrías saltarte elementos (o fallar). Quitar el <code>return</code> sería un bug.</p></details>
+<details class="q"><summary>/grill-me · En <code>venderArticulo</code>: <code>int id = ventaDAO.listarTodas().size() + 1;</code>. ¿Cuándo da ids repetidos?</summary>
+<p>Solo si se borrasen ventas (hoy no hay <code>eliminar</code> en <code>VentaDAO</code>, así que funciona). La línea comentada (<code>getLast().getId()+1</code>) sería más robusta con borrados, pero falla con lista vacía. Decisión de diseño con coste en ambos lados.</p></details>
+</section>
+
+<!-- ============ 5 ============ -->
+<section class="panel" id="interfaz"><h2>5 · Interfaces y polimorfismo (el corazón del DAO)</h2>
+<h3>Qué es</h3>
+<p>Una <b>interfaz</b> es un <i>contrato</i>: lista qué métodos debe tener algo, sin decir cómo se hacen.</p>
+<pre>public interface ArticuloDAO {
+    void añadir(Articulo articulo);
+    Articulo buscarPorSKU(String sku);
+    List&lt;Articulo&gt; listarTodos();
+    boolean actualizar(Articulo articulo);
+    boolean eliminar(String sku);
+}</pre>
+<p>Fíjate: no hay <code>{ ... }</code> con código, solo firmas terminadas en <code>;</code>. Quien la <i>implementa</i> (<code>implements</code>) está obligado a escribir todos esos métodos o no compila.</p>
+
+<h3>Ejemplo progresivo: del problema a la solución</h3>
+<p><b>Paso 1 – sin interfaz.</b> El controlador hace <code>ArticuloDAOMemoria dao = new ArticuloDAOMemoria();</code>. Funciona, pero está <i>soldado</i> a la memoria. Si mañana quieres ficheros, tienes que reescribir el controlador.</p>
+<p><b>Paso 2 – con interfaz.</b></p>
+<pre>public class ArticuloDAOMemoria implements ArticuloDAO { ... }       // implementación 1
+public class ArticuloDAOFichero implements ArticuloDAO { ... }       // implementación 2 (hipotética)
+
+ArticuloDAO dao = new ArticuloDAOMemoria();   // variable del TIPO CONTRATO, objeto CONCRETO
+dao.añadir(x);                                // solo puedo llamar a lo que dice el contrato
+dao = new ArticuloDAOFichero();               // cambio de almacén; el resto del código ni se entera</pre>
+<p>Eso es <b>polimorfismo</b>: la misma llamada <code>dao.buscarPorSKU(..)</code> ejecuta código distinto según qué objeto real haya detrás.</p>
+
+<h3>La prueba en el propio repo</h3>
+<p><code>js/dao.js</code> tiene <code>ArticuloDAOMemoria</code> y <code>ArticuloDAOLocalStorage</code>: dos almacenes distintos, misma API. El ejercicio 1 los intercambia en caliente. Es lo que hace posible Java <code>implements</code>, escrito en JS con <code>extends</code> + <code>throw new Error('no implementado')</code> (JS no tiene interfaces reales, se simulan).</p>
+
+<div class="mental"><b>Enchufe y aparatos</b>La interfaz es la forma del enchufe. Tostadora, lámpara y cargador (implementaciones) tienen la misma clavija. La pared (el controlador) solo exige "cualquier cosa con esa clavija". Cambias el aparato sin tocar la pared.</div>
+<div class="mental"><b>Contrato de alquiler</b>La interfaz dice "el piso tiene cocina y baño". No dice si es de ladrillo o de madera. Al inquilino (controlador) le basta el contrato.</div>
+
+<div class="trap"><b>Error clásico</b><code>ArticuloDAO dao = new ArticuloDAOMemoria(); dao.metodoSoloDeMemoria();</code> → no compila: la <i>variable</i> es del tipo contrato y solo ve el contrato. El tipo de la variable manda en lo que puedes llamar; el tipo del objeto manda en <i>qué código se ejecuta</i>.</div>
+
+<details class="q"><summary>/grill-me · Añades <code>List&lt;Articulo&gt; buscarPorMarca(String m)</code> a la interfaz. ¿Qué pasa al compilar y por qué es bueno?</summary>
+<p><code>ArticuloDAOMemoria</code> deja de compilar ("no implementa buscarPorMarca"). Es bueno: el compilador te lista todo lo que falta por actualizar, en vez de descubrirlo en ejecución (en JS el equivalente es el <code>throw 'no implementado'</code>, que solo salta al llamarlo).</p></details>
+<details class="q"><summary>/grill-me · ¿Por qué <code>TiendaController</code> declara <code>private final ArticuloDAO articuloDAO</code> y no <code>ArticuloDAOMemoria</code>?</summary>
+<p>Para depender del contrato, no de la implementación. El controlador compila y funciona igual con cualquier DAO. Además facilita tests con un DAO falso.</p></details>
+<details class="q"><summary>/grill-me · ¿Puedes hacer <code>new ArticuloDAO()</code>?</summary>
+<p>No: una interfaz no se instancia (no tiene código). Solo <code>new</code> de una clase que la implemente.</p></details>
+</section>
+
+<!-- ============ 6 ============ -->
+<section class="panel" id="dao"><h2>6 · El DAO en memoria, línea a línea</h2>
+<p><b>DAO = Data Access Object.</b> Una clase cuyo <i>único</i> trabajo es guardar y recuperar un tipo de dato. Sin reglas de negocio, sin pantalla. Operaciones estándar: <b>C</b>rear (<code>añadir</code>), <b>R</b>eer (<code>buscar…</code>, <code>listar…</code>), <b>U</b>pdate (<code>actualizar</code>), <b>D</b>elete (<code>eliminar</code>): el famoso CRUD.</p>
+<pre>public class ArticuloDAOMemoria implements ArticuloDAO {            // (a)
+    private final List&lt;Articulo&gt; articulos = new ArrayList&lt;&gt;();     // (b)
+
+    @Override public void añadir(Articulo articulo) {               // (c)
+        this.articulos.add(articulo);
+    }
+
+    @Override public Articulo buscarPorSKU(String sku) {            // (d)
+        for (Articulo articulo : this.articulos) {
+            if (articulo.getSku().equalsIgnoreCase(sku)) { return articulo; }
+        }
+        return null;
+    }
+
+    @Override public boolean actualizar(Articulo articulo) {        // (e)
+        for (int i = 0; i &lt; this.articulos.size(); i++) {
+            if (this.articulos.get(i).getSku().equalsIgnoreCase(articulo.getSku())) {
+                this.articulos.set(i, articulo);  return true;
+            }
+        }
+        return false;
+    }
+    ...
+}</pre>
+<ol type="a">
+<li><code>implements ArticuloDAO</code>: me comprometo al contrato.</li>
+<li>La "base de datos" es una lista <code>private final</code>. <code>final</code> aquí significa que la <i>variable</i> siempre apunta a esa lista (no que la lista no cambie: se le añaden elementos).</li>
+<li><code>añadir</code> es <code>void</code>: no devuelve nada, no valida. ¿Y si el SKU ya existe? El DAO lo duplicaría. Ese control es del <b>controlador</b> (<code>registrarArticulo</code> mira <code>buscarPorSKU</code> antes).</li>
+<li>Búsqueda lineal. <code>equalsIgnoreCase</code> hace que <code>"nk-jo1-ret"</code> y <code>"NK-JO1-RET"</code> sean el mismo artículo.</li>
+<li>Para reemplazar necesito la <b>posición</b> (<code>i</code>), por eso el <code>for</code> clásico. Se identifica por SKU (la "clave primaria"); devuelve <code>boolean</code> para informar de si existía.</li>
+</ol>
+
+<h3>Por qué los métodos devuelven lo que devuelven</h3>
+<table>
+<tr><th>Método</th><th>Devuelve</th><th>Significado</th></tr>
+<tr><td><code>buscarPorSKU</code></td><td><code>Articulo</code> o <code>null</code></td><td>null = "no está"</td></tr>
+<tr><td><code>actualizar</code> / <code>eliminar</code></td><td><code>boolean</code></td><td>true = lo hice; false = no existía</td></tr>
+<tr><td><code>listarTodos</code></td><td><code>List</code> (copia)</td><td>vacía si no hay nada, nunca <code>null</code></td></tr>
+<tr><td><code>añadir</code> / <code>insertar</code></td><td><code>void</code></td><td>asume que ya está validado</td></tr>
+</table>
+
+<h3>Traza paso a paso</h3>
+<pre>dao.añadir(A1: "nk-1");   dao.añadir(A2: "sp-2");   // lista = [A1, A2]
+dao.buscarPorSKU("SP-2");        // i=0: "nk-1" vs "SP-2" no; i=1: "sp-2" ≈ "SP-2" sí → devuelve A2
+dao.buscarPorSKU("zz-9");        // recorre todo, nada coincide → null
+dao.eliminar("nk-1");            // encuentra en i=0, remove(0), true  → lista = [A2]
+dao.eliminar("nk-1");            // ya no está → false</pre>
+
+<h3>Versión JS (<code>js/dao.js</code>) para comparar</h3>
+<pre>buscarPorSKU(sku) { return this.#articulos.find(x =&gt; x.sku.toLowerCase() === sku.toLowerCase()) ?? null; }</pre>
+<p><code>find</code> sustituye al for-each + return; <code>?? null</code> convierte <code>undefined</code> en <code>null</code> para igualar el contrato de Java. <code>#articulos</code> es el <code>private</code> de JS. <code>[...lista]</code> es el <code>new ArrayList&lt;&gt;(lista)</code>.</p>
+
+<div class="trap"><b>Dos DAO del mismo "shape" distinto</b><code>VentaDAO</code> usa <code>insertar</code> y <code>listarTodas</code>; <code>ArticuloDAO</code> usa <code>añadir</code> y <code>listarTodos</code>. No es un error de compilación, pero sí incoherencia de nombres. En un examen, copia exactamente la firma pedida.</div>
+
+<details class="q"><summary>/grill-me · ¿Por qué <code>VentaDAO</code> no tiene <code>buscar</code>, <code>actualizar</code> ni <code>eliminar</code>?</summary>
+<p>Porque el programa no los necesita: una venta es un hecho histórico (inmutable, todo <code>final</code>). Diseñar la interfaz con lo mínimo necesario evita obligar a implementar métodos inútiles.</p></details>
+<details class="q"><summary>/grill-me · Haces <code>dao.listarTodos().add(x)</code>. ¿Se guarda <code>x</code>? Explica.</summary>
+<p>No: añades a la <b>copia</b> que se descarta. Para guardar hay que llamar a <code>dao.añadir(x)</code>. Es precisamente lo que la copia defensiva protege.</p></details>
+<details class="q"><summary>/grill-me · ¿qué ocurre si <code>actualizar</code> recibe un artículo cuyo SKU solo difiere en mayúsculas?</summary>
+<p>Lo encuentra (usa <code>equalsIgnoreCase</code>) y sustituye el elemento entero. Se queda con el SKU en la capitalización del <i>nuevo</i> objeto.</p></details>
+</section>
+
+<!-- ============ 7 ============ -->
+<section class="panel" id="fechas"><h2>7 · Fechas con <code>LocalDate</code></h2>
+<pre>LocalDate hoy   = LocalDate.now();
+LocalDate d     = LocalDate.of(2026, 9, 20);       // año, mes, día (mes 1-12, no 0-11)
+d.isBefore(hoy)   d.isAfter(hoy)                   // comparar
+d.getYear()   d.getMonthValue()                    // 2026, 9
+d.minusDays(30)                                    // NUEVA fecha 30 días antes
+d.until(hoy, ChronoUnit.DAYS)                      // días entre ambas (long)</pre>
+<p><b>Es inmutable:</b> <code>d.minusDays(30)</code> no modifica <code>d</code>, <b>devuelve otra</b>. Si olvidas asignar el resultado (<code>d.minusDays(30);</code> a secas) no pasa nada, y no te enteras. En el repo: <code>LocalDate fechaLimite = LocalDate.now().minusDays(dias);</code>.</p>
+<p>Uso real en <code>listarArticulosEstancados(dias)</code>: "estancado" = en STOCK y comprado <i>antes</i> de <code>hoy − dias</code>. Es una comparación de fechas dentro del patrón de filtrado del bloque 4.</p>
+<details class="q"><summary>/grill-me · ¿Por qué <code>LocalDate.of(2026, 9, 31)</code> falla?</summary>
+<p>Septiembre tiene 30 días: lanza <code>DateTimeException</code>. Por eso <code>VistaConsola.leerFecha</code> calcula <code>YearMonth.of(año, mes).lengthOfMonth()</code> y valida el día <i>antes</i> de crear la fecha.</p></details>
+<details class="q"><summary>/grill-me · Si <code>articulo.fechaAdquisicion</code> es hoy y llamas a <code>listarArticulosEstancados(0)</code>, ¿aparece?</summary>
+<p>No: <code>isBefore(hoy)</code> es falso para hoy (comparación estricta). Con 0 solo salen los comprados antes de hoy.</p></details>
+</section>
+
+<!-- ============ 8 ============ -->
+<section class="panel" id="controlador"><h2>8 · El controlador: reglas y coordinación</h2>
+<h3>Qué es y qué problema resuelve</h3>
+<p>El DAO sabe <i>guardar</i> pero es "tonto" (<code>añadir</code> no valida). La vista sabe <i>hablar con el usuario</i> pero no debe decidir. Alguien debe decidir si una operación <b>está permitida</b> y <b>coordinar varios DAOs</b>. Ese es <code>TiendaController</code>.</p>
+
+<h3>Inyección de dependencias por constructor</h3>
+<pre>private final ArticuloDAO articuloDAO;   // ← tipo INTERFAZ
+public TiendaController(ArticuloDAO articuloDAO, CategoriaDAO categoriaDAO, VentaDAO ventaDAO) {
+    this.articuloDAO = articuloDAO; ...
+}</pre>
+<p>El controlador <b>no hace</b> <code>new ArticuloDAOMemoria()</code>: se lo <i>dan</i> ya construido. Quien decide cuál es <code>Main</code>. Esto es "inyección": las dependencias entran desde fuera. Gana: el controlador no sabe nada de dónde se guardan los datos.</p>
+
+<h3>Patrón "validar y salir" (<code>return false</code> pronto)</h3>
+<pre>public boolean registrarArticulo(String sku, String nombre, String marca,
+                                 double precioAdquisicion, int idCategoria, LocalDate fechaAdquisicion) {
+    if (sku == null || sku.isBlank() || nombre == null || nombre.isBlank() || marca == null || marca.isBlank()) return false;  // 1
+    if (precioAdquisicion &lt; 0 || fechaAdquisicion == null || fechaAdquisicion.isAfter(LocalDate.now())) return false;           // 2
+    Categoria categoria = categoriaDAO.buscarPorId(idCategoria);
+    if (categoria == null) return false;                                                                                         // 3
+    if (articuloDAO.buscarPorSKU(sku) != null) return false;                                                                     // 4
+    Articulo nuevo = new Articulo(sku, nombre, marca, precioAdquisicion, fechaAdquisicion, EstadoArticulo.STOCK, categoria);     // 5
+    articuloDAO.añadir(nuevo);
+    return true;                                                                                                                 // 6
+}</pre>
+<ol>
+<li>Textos válidos (<code>null</code> antes que <code>isBlank()</code>, por el cortocircuito).</li>
+<li>Números y fecha razonables.</li>
+<li><b>Integridad referencial</b>: la categoría debe existir. Fíjate que obtiene el <i>objeto</i> <code>Categoria</code> y lo pasa al constructor (no el id).</li>
+<li>Unicidad del SKU.</li>
+<li>Solo si todo pasa se construye. El estado inicial lo decide el controlador (<code>STOCK</code>), no el usuario.</li>
+<li>Camino feliz = el último <code>return true</code>. Todo lo anterior son "puertas de salida".</li>
+</ol>
+<div class="mental"><b>Portero de discoteca</b>Una cola de comprobaciones: DNI, edad, vestimenta… Si falla una, fuera (<code>return false</code>). Quien llega al final, entra. Evita <code>if</code> anidados de 6 niveles.</div>
+
+<h3>Sobrecarga de métodos</h3>
+<pre>public boolean registrarArticulo(String sku, ..., int idCategoria) {                  // 5 parámetros
+    return registrarArticulo(sku, ..., idCategoria, LocalDate.now());                 // delega en la de 6
+}</pre>
+<p>Mismo nombre, <b>distinta lista de parámetros</b> = dos métodos. Java elige por cuántos y qué tipos pasas. La corta no repite validaciones: <b>delega</b> en la larga con el valor por defecto (hoy). Regla DRY: una sola copia de la lógica.</p>
+
+<h3>Flujo completo de <code>venderArticulo</code></h3>
+<div class="flow">venderArticulo("nk-jo1-ret", 260.0, 20/09/2026)
+ 1. articulo = articuloDAO.buscarPorSKU(sku)             → objeto o null
+ 2. ¿null o ya SOLD?                                      → return false
+ 3. ¿precioVenta &lt;= 0?                                    → return false
+ 4. ¿fecha null / futura / anterior a la compra?          → return false
+ 5. articulo.setEstado(SOLD); articuloDAO.actualizar(articulo)
+ 6. id = ventaDAO.listarTodas().size() + 1
+ 7. ventaDAO.insertar(new Venta(id, articulo, precioVenta, fecha))
+ 8. return true</div>
+<p>Observa que <b>un solo método toca dos DAOs</b> (artículo y venta) y los mantiene coherentes. Eso es lo que un DAO no puede hacer solo. Observa también el orden: se valida <b>todo</b> antes de modificar nada (pasos 2–4), para no dejar el artículo a medias.</p>
+
+<h3>Reutilización: la regla "mes" en un único sitio</h3>
+<pre>public double calcularBeneficioDelMes(int anio, int mes) {
+    double total = 0.0;
+    for (Venta v : listarVentasDelMes(anio, mes)) total += v.getBeneficio();   // reutiliza el filtro
+    return total;
+}</pre>
+<p>Si mañana "ventas del mes" cambia de criterio, solo se toca <code>listarVentasDelMes</code>.</p>
+
+<details class="q"><summary>/grill-me · <code>registrarArticulo</code> devuelve <code>boolean</code>. ¿Qué pierde la vista? ¿Cómo lo mejorarías?</summary>
+<p>Pierde el <i>motivo</i> del fallo: por eso <code>VistaConsola</code> imprime una lista genérica de posibles causas. Mejora: lanzar excepciones propias o devolver un enum/código de error. (Es una limitación consciente del nivel del curso.)</p></details>
+<details class="q"><summary>/grill-me · ¿Qué pasa si invierto 3 y 4 (compruebo SKU antes que la categoría)? ¿Cambia el resultado?</summary>
+<p>El resultado (true/false) no cambia, solo el orden de las comprobaciones. Pero si moviste algo que <i>modifica estado</i> entre medias, sí importaría: de ahí que se valide todo antes de escribir.</p></details>
+<details class="q"><summary>/grill-me · Vendes un artículo con precio de venta menor que el de compra. ¿Lo impide el código? ¿Es un bug?</summary>
+<p>No lo impide: solo exige <code>precioVenta &gt; 0</code>; da beneficio negativo (pérdida). Es una decisión de negocio, no un bug: vender con pérdida es legítimo.</p></details>
+<details class="q"><summary>/grill-me · Añade a <code>TiendaController</code> un método que cuente artículos vendidos. ¿Qué DAO usas y qué patrón?</summary>
+<p><code>articuloDAO.listarTodos()</code> + acumulador entero + <code>if (estado == SOLD) contador++</code> (o <code>ventaDAO.listarTodas().size()</code>, más simple y equivalente mientras no se borren ventas).</p></details>
+</section>
+
+<!-- ============ 9 ============ -->
+<section class="panel" id="vista"><h2>9 · Vista, <code>Main</code> y el flujo de punta a punta</h2>
+<h3><code>Main</code>: el montador</h3>
+<pre>CategoriaDAO categoriaDAO = new CategoriaDAOMemoria();      // 1. fabrico los almacenes
+ArticuloDAO  articuloDAO  = new ArticuloDAOMemoria();
+VentaDAO     ventaDAO     = new VentaDAOMemoria();
+TiendaController controlador = new TiendaController(articuloDAO, categoriaDAO, ventaDAO);   // 2. los inyecto
+VistaConsola vc = new VistaConsola(controlador, new Scanner(System.in));                    // 3. controlador + teclado a la vista
+cargarDatosDeEjemplo(controlador);                           // 4. datos de prueba... usando el controlador (con sus validaciones)
+vc.iniciar();                                                // 5. arranca el bucle del menú</pre>
+<p>Es el <b>único sitio</b> donde aparecen los nombres concretos <code>…Memoria</code>. Cambiar de almacén = tocar 3 líneas aquí.</p>
+
+<h3>La vista: bucle de menú</h3>
+<pre>int opcion;
+do {
+    mostrarMenu();
+    opcion = leerEntero("Opción: ");
+    switch (opcion) {
+        case 1 -&gt; listarCategorias();
+        case 4 -&gt; venderArticulo();
+        case 0 -&gt; System.out.println("Cerrando...");
+        default -&gt; System.out.println("Opción no válida");
+    }
+} while (opcion != 0);</pre>
+<p>Esto es tu Tema 1 (<code>do-while</code> + <code>switch</code>) en estado puro. Lo nuevo es lo que hay <i>dentro</i> de cada <code>case</code>: llamar a métodos privados que piden datos, llaman al controlador y muestran el resultado.</p>
+<h3>Las 3 responsabilidades de un método de vista</h3>
+<pre>private void venderArticulo() {
+    List&lt;Articulo&gt; articulos = controlador.listarArticulosEnStock();   // (1) PEDIR datos al controlador
+    mostrarTablaArticulos(articulos);                                   //     y mostrarlos
+    if (articulos.isEmpty()) return;
+    String sku = leerTexto("SKU: ");  double precio = leerDecimal("Precio: ");  LocalDate f = leerFecha();   // (2) LEER del usuario
+    if (controlador.venderArticulo(sku, precio, f)) System.out.println("Vendido!");   // (3) PEDIR la acción y
+    else System.out.println("Ha habido un problema...");                              //     traducir el resultado a un mensaje
+}</pre>
+<p><b>Ni una sola regla de negocio.</b> La vista no comprueba si el artículo existe: pregunta al controlador y le cree.</p>
+
+<h3>Lectura segura (<code>leerEntero</code>)</h3>
+<pre>System.out.print(mensaje);
+while (!scanner.hasNextInt()) { System.out.print("Debe ser un entero. " + mensaje); scanner.nextLine(); }
+int valor = scanner.nextInt();
+scanner.nextLine();      // ← consume el salto de línea que nextInt() deja
+return valor;</pre>
+<p>Bucle <code>while</code> del Tema 1 usado como "repite hasta que sea válido". El <code>nextLine()</code> final evita el problema clásico: <code>nextInt()</code> lee "5" pero deja el "\n" en el buffer; el siguiente <code>nextLine()</code> leería una línea vacía.</p>
+
+<h3>Flujo completo: el usuario pulsa "4 · Vender"</h3>
+<div class="flow">teclado ─► VistaConsola.iniciar() ─ case 4 ─► venderArticulo()
+   ─► controlador.listarArticulosEnStock() ─► articuloDAO.listarTodos() ─► copia de la lista
+   ◄─ filtra STOCK ◄─────────────────────────────────────────────────────┘
+   muestra tabla, lee sku/precio/fecha
+   ─► controlador.venderArticulo(sku, precio, fecha)
+        ─► articuloDAO.buscarPorSKU     (¿existe y en STOCK?)
+        ─► articulo.setEstado(SOLD)  ─► articuloDAO.actualizar
+        ─► ventaDAO.listarTodas().size()+1 ─► new Venta(...) ─► ventaDAO.insertar
+   ◄─ true
+   imprime "Artículo vendido con éxito!"</div>
+
+<div class="tip"><b>Ejercicio mental</b>Sigue con el dedo, en los .java, el recorrido de la opción 9 (informe mensual) y de la 10 (estancados). Si puedes decir, línea a línea, qué DAO se toca y qué objeto se devuelve, dominas el proyecto.</div>
+<details class="q"><summary>/grill-me · ¿Por qué <code>cargarDatosDeEjemplo</code> usa el <i>controlador</i> y no los DAOs directamente?</summary>
+<p>Para que los datos de ejemplo pasen por las mismas reglas (categoría debe existir, SKU único, fecha no futura). Si usaras el DAO directamente podrías crear estados imposibles. Pista: en <code>PruebaDAO</code> sí se usan DAOs directos, porque ahí lo que se prueba es el DAO.</p></details>
+<details class="q"><summary>/grill-me · Quieres una vista web en vez de consola. ¿Qué clases tocas y cuáles no?</summary>
+<p>Solo creas una vista nueva y cambias <code>Main</code>. Modelo, DAOs y controlador no cambian: es el objetivo de las capas (y justo lo que hace <code>hypeflip-lab</code> con HTML).</p></details>
+<details class="q"><summary>/grill-me · ¿Qué hace <code>main</code> de <code>VistaConsola</code> con <code>new VistaConsola(null, ...)</code>? ¿Qué ocurre si eliges la opción 1?</summary>
+<p>Es un <code>main</code> de prueba olvidado: el controlador es <code>null</code>, así que la opción 1 lanza <code>NullPointerException</code>. El <code>main</code> real es el de <code>app/Main</code>. (Bloque 3 en acción.)</p></details>
+</section>
+
+<!-- ============ 10 ============ -->
+<section class="panel" id="trampas"><h2>10 · Bugs reales del repo y examen final</h2>
+<p>Estos defectos están en el código de referencia. Encontrarlos es la mejor prueba de que lo entiendes.</p>
+<ol>
+<li><b><code>Articulo.setPrecioAdquisicion</code></b> valida el campo viejo en vez del parámetro (bloque 1).</li>
+<li><b>Mensaje engañoso</b> en <code>VistaConsola.venderArticulo</code>: dice <i>"No debe existir ningún artículo con ese SKU"</i> cuando en realidad <i>debe existir</i> y estar en STOCK. Copiado de <code>registrarArticulo</code>.</li>
+<li><b>Mensaje de <code>registrarArticulo</code></b> dice "El precio debe ser MAYOR que 0" pero el controlador acepta 0 (<code>precio &lt; 0</code>).</li>
+<li><b>Menú sin opción 6</b> (<code>[1-5, 7-10]</code>): hueco heredado de una versión anterior.</li>
+<li><b><code>import javax.swing.plaf.synth.SynthStyle</code></b> sin usar en <code>VistaConsola</code>: el IDE lo añadió solo.</li>
+<li><b>Id de venta</b> = <code>size()+1</code>: válido solo mientras no se borre nada.</li>
+<li><b><code>eliminarArticulo</code></b> no comprueba si hay ventas que apuntan a ese artículo: quedaría una <code>Venta</code> referenciando un artículo que ya no está en el DAO.</li>
+</ol>
+
+<h3>Preguntas trampa (sin mirar arriba)</h3>
+<details class="q"><summary>1 · <code>Articulo a = dao.buscarPorSKU("x"); a.getNombre()</code> y el SKU no existe. ¿Qué ocurre y dónde debió evitarse?</summary><p>NullPointerException. Debe evitarse comprobando <code>a == null</code> antes (el controlador lo hace siempre).</p></details>
+<details class="q"><summary>2 · Cambias el orden a <code>articulo.getEstado() == SOLD || articulo == null</code>. ¿Qué rompes?</summary><p>Con SKU inexistente, <code>articulo.getEstado()</code> se ejecuta primero sobre null → NullPointerException. El cortocircuito solo protege si el null va primero.</p></details>
+<details class="q"><summary>3 · ¿Por qué <code>listarTodos()</code> devuelve una copia pero <code>buscarPorSKU</code> devuelve el objeto original?</summary><p>Copiar la lista evita que se manipule el almacén; el objeto original se devuelve para poder modificarlo (y pasarlo a <code>actualizar</code>). Compromiso de diseño: la copia es superficial.</p></details>
+<details class="q"><summary>4 · Si <code>ArticuloDAOMemoria.listarTodos()</code> devolviera <code>this.articulos</code> directamente, ¿qué dos cosas podrían salir mal?</summary><p>Que otra clase vacíe/altere la lista saltándose el DAO, y que un for-each del controlador que llame a <code>eliminar</code> mientras itera provoque <code>ConcurrentModificationException</code>.</p></details>
+<details class="q"><summary>5 · ¿Dónde pondrías la regla "no más de 3 artículos por marca"? ¿Por qué no en el DAO?</summary><p>En el controlador (<code>registrarArticulo</code>), contando con <code>listarTodos()</code>. En el DAO no: el DAO solo almacena; las reglas de negocio no deben depender del almacén.</p></details>
+<details class="q"><summary>6 · Explica con tus palabras por qué <code>Venta.getBeneficio()</code> no es un campo.</summary><p>Es un dato derivado; guardarlo duplicaría información que puede quedar incoherente. Se calcula a partir de <code>precioVenta</code> y del precio del artículo.</p></details>
+<details class="q"><summary>7 · Tienes <code>List&lt;Articulo&gt; l = dao.listarTodos(); l.get(0).setEstado(SOLD);</code>. ¿Cambió el DAO de memoria?</summary><p>Sí: la lista es copia, pero el elemento es el mismo objeto (bloque 4).</p></details>
+<details class="q"><summary>8 · Sin mirar: escribe la interfaz <code>CategoriaDAO</code> y una implementación completa.</summary><p><code>void añadir(Categoria)</code>, <code>Categoria buscarPorId(int)</code>, <code>List&lt;Categoria&gt; listarTodas()</code>; implementación con <code>private final List&lt;Categoria&gt;</code>, for-each con <code>getId() == id</code>, copia al listar. Compáralo con <code>CategoriaDAOMemoria.java</code>.</p></details>
+<details class="q"><summary>9 · ¿Qué diferencia hay entre <i>sobrecargar</i> y <i>sobrescribir</i> (<code>@Override</code>)? Pon un ejemplo de cada uno del repo.</summary><p>Sobrecarga: mismo nombre, otros parámetros (<code>registrarArticulo</code> de 5 y de 6 params). Sobrescritura: misma firma, reemplazas el método heredado (<code>toString</code>, o los métodos del DAO implementados con <code>@Override</code>).</p></details>
+<details class="q"><summary>10 · Quieres persistir en un fichero. Enumera los pasos exactos y qué NO tocas.</summary><p>Creas <code>ArticuloDAOFichero implements ArticuloDAO</code> (y análogos), cambias las tres líneas <code>new …Memoria()</code> en <code>Main</code>. No tocas modelo, controlador ni vista (y si <code>actualizar</code> se llama siempre tras modificar, el nuevo DAO guardará correctamente).</p></details>
+
+<div class="panel" style="background:#0b1224"><b>Siguiente paso:</b> dime qué bloques te han quedado flojos y te hago aquí, en el chat, una ronda <code>/grill-me</code> interactiva solo de esos (sin ver las respuestas).</div>
+</section>
+</main></div></body></html>

@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ejercicio 1 · Patrón DAO</title><link rel="stylesheet" href="../css/style.css"></head>
+<body>
+<header><h1>Ejercicio 1 · Patrón DAO</h1><div class="subtitle">Interfaz vs implementación, y cómo encaja en HypeFlip</div></header>
+<div class="layout">
+<nav aria-label="Ejercicios"><h3>Módulos</h3>
+<a href="../index.html">Inicio</a><a href="01-dao.html" class="on">1 · Patrón DAO</a>
+<a class="soon" href="#">2 · Modelo (próx.)</a><a class="soon" href="#">3 · Controlador (próx.)</a></nav>
+<main>
+
+<section class="panel"><h2>1. La idea en una frase</h2>
+<p>Un <b>DAO</b> (Data Access Object) es el <u>único</u> sitio que sabe <i>dónde y cómo</i> se guardan los datos. El resto del programa solo le pide cosas: <code>añadir</code>, <code>buscarPorSKU</code>, <code>listarTodos</code>…</p>
+<div class="layers">
+<div class="layer"><b>Vista</b><small>VistaConsola<br>pinta y lee</small></div>
+<div class="layer"><b>Controlador</b><small>TiendaController<br>reglas y flujo</small></div>
+<div class="layer"><b>DAO</b><small>ArticuloDAO (interfaz)<br>ArticuloDAOMemoria</small></div>
+<div class="layer"><b>Modelo</b><small>Articulo, Categoria<br>solo datos</small></div></div>
+<ul>
+<li><b>Modelo</b>: clases de datos. No saben guardarse ni mostrarse.</li>
+<li><b>Interfaz DAO</b>: el <i>contrato</i>: qué operaciones existen, sin decir cómo.</li>
+<li><b>Implementación</b> (<code>…DAOMemoria</code>): el <i>cómo</i>. Hoy un <code>ArrayList</code>; mañana una base de datos, sin tocar controlador ni vista.</li>
+<li><b>Controlador</b>: recibe un <code>ArticuloDAO</code> (no el <code>Memoria</code>) y aplica reglas ("no repetir SKU").</li></ul>
+<pre>// Main.java (idea)
+ArticuloDAO dao = new ArticuloDAOMemoria();   // ← único sitio que elige la implementación
+TiendaController c = new TiendaController(dao, ...);</pre>
+<p class="muted">Fíjate en tu <code>ArticuloDAOMemoria.listarTodos()</code>: devuelve <code>new ArrayList&lt;&gt;(...)</code>, una copia, para que nadie modifique la lista interna desde fuera.</p></section>
+
+<section class="panel"><h2>2. Simulador</h2>
+<p>Cada acción recorre Vista → Controlador → DAO. Observa el registro: el DAO <b>no</b> valida SKU repetidos; eso lo hace el controlador.</p>
+<div class="cols"><div>
+<label for="s-impl">Implementación del DAO (cambia sin tocar el controlador)</label>
+<select id="s-impl"><option value="mem">ArticuloDAOMemoria (se pierde al recargar)</option><option value="ls">ArticuloDAOLocalStorage (persiste)</option></select>
+<label for="s-sku">SKU</label><input id="s-sku" value="zapa-nike">
+<label for="s-nom">Nombre</label><input id="s-nom" value="Zapatillas Nike">
+<label for="s-pre">Precio adquisición</label><input id="s-pre" type="number" step="0.01" value="75.5">
+<button id="b-add">añadir</button><button id="b-find" class="sec">buscarPorSKU</button>
+<button id="b-sell" class="sec">vender (actualizar)</button><button id="b-del" class="sec">eliminar</button><button id="b-reset" class="sec">vaciar</button>
+</div><div>
+<div class="layers" style="grid-template-columns:repeat(3,1fr)"><div class="layer" id="L-vista"><b>Vista</b></div><div class="layer" id="L-ctrl"><b>Controlador</b></div><div class="layer" id="L-dao"><b>DAO</b></div></div>
+<div class="log" id="log" aria-live="polite"></div></div></div>
+<h3>listarTodos()</h3><table><thead><tr><th>SKU</th><th>Nombre</th><th>Precio</th><th>Estado</th></tr></thead><tbody id="tb"></tbody></table></section>
+
+<section class="panel"><h2>3. Ejercicios con autocorrección</h2>
+<p>Completa el cuerpo de cada método de un DAO en memoria. Tienes <code>this.items</code> (array) y comparación de SKU <b>sin distinguir mayúsculas</b>, como <code>equalsIgnoreCase</code>. Devuelve <code>null</code> / <code>false</code> si no existe.</p>
+<div id="ejs"></div></section>
+</main></div>
+<script src="../js/dao.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+// ---------- Simulador ----------
+class TiendaController {            // reglas de negocio; solo conoce la interfaz
+  constructor(dao, trace) { this.dao = dao; this.t = trace; }
+  registrar(a) {
+    this.t('ctrl', 'registrar(' + a.sku + '): ¿SKU repetido?');
+    if (!a.sku || !a.nombre) throw new Error('SKU y nombre obligatorios');
+    if (!(a.precio > 0)) throw new Error('el precio debe ser > 0');
+    this.t('dao', 'buscarPorSKU(' + a.sku + ')');
+    if (this.dao.buscarPorSKU(a.sku)) throw new Error('ya existe el SKU ' + a.sku + ' (regla del controlador, no del DAO)');
+    this.t('dao', 'añadir(' + a.sku + ')'); this.dao.añadir(a);
+  }
+  vender(sku) {
+    this.t('dao', 'buscarPorSKU(' + sku + ')');
+    const a = this.dao.buscarPorSKU(sku);
+    if (!a) throw new Error('no existe ' + sku);
+    this.t('dao', 'actualizar(' + sku + ' → SOLD)');
+    this.dao.actualizar({ ...a, estado: 'SOLD' });
+  }
+}
+let dao, ctrl, dim;
+const log = (cls, txt) => { const d = document.createElement('div'); d.className = cls; d.textContent = txt; $('log').prepend(d); };
+function trace(layer, txt) {
+  log('muted', '  ' + layer.toUpperCase() + ' → ' + txt);
+  const el = $('L-' + layer); el.classList.add('hot'); setTimeout(() => el.classList.remove('hot'), 600);
+}
+function init() {
+  dao = $('s-impl').value === 'ls' ? new ArticuloDAOLocalStorage() : new ArticuloDAOMemoria();
+  ctrl = new TiendaController(dao, trace); render();
+}
+function render() {
+  const tb = $('tb'); tb.replaceChildren();
+  for (const a of dao.listarTodos()) {
+    const tr = tb.insertRow(); [a.sku, a.nombre, a.precio, a.estado].forEach(v => tr.insertCell().textContent = v);
+  }
+}
+function act(nombre, fn) {
+  log('', '[Vista] ' + nombre); trace('ctrl', nombre);
+  try { const r = fn(); if (r !== undefined) log('okc', '  ← ' + JSON.stringify(r)); } catch (e) { log('err', '  ✖ ' + e.message); }
+  render();
+}
+const form = () => ({ sku: $('s-sku').value.trim(), nombre: $('s-nom').value.trim(), precio: parseFloat($('s-pre').value), estado: 'STOCK' });
+$('b-add').onclick = () => act('añadir', () => ctrl.registrar(form()));
+$('b-find').onclick = () => act('buscarPorSKU', () => { trace('dao', 'buscarPorSKU'); return dao.buscarPorSKU($('s-sku').value.trim()); });
+$('b-sell').onclick = () => act('vender', () => ctrl.vender($('s-sku').value.trim()));
+$('b-del').onclick = () => act('eliminar', () => { trace('dao', 'eliminar'); return dao.eliminar($('s-sku').value.trim()); });
+$('b-reset').onclick = () => { for (const a of dao.listarTodos()) dao.eliminar(a.sku); log('', 'vaciado'); render(); };
+$('s-impl').onchange = init; init();
+
+// ---------- Ejercicios ----------
+const EJ = [
+ { t: 'buscarPorSKU(sku)', ini: '// return el artículo o null\n',
+   test: M => [[M([{sku:'A1'}]).buscarPorSKU('a1')?.sku === 'A1', 'encuentra ignorando mayúsculas'], [M([{sku:'A1'}]).buscarPorSKU('zz') === null, 'devuelve null si no existe']] },
+ { t: 'actualizar(articulo)', ini: '// sustituye el artículo con el mismo SKU; true si lo hizo, false si no existe\n',
+   test: M => { const d = M([{sku:'A1',p:1}]); const ok = d.actualizar({sku:'a1',p:9}); return [[ok === true && d.items[0].p === 9, 'reemplaza y devuelve true'], [M([]).actualizar({sku:'x'}) === false, 'false si no existe']]; } },
+ { t: 'eliminar(sku)', ini: '// quita el artículo; true si lo hizo, false si no existe\n',
+   test: M => { const d = M([{sku:'A1'},{sku:'B2'}]); const ok = d.eliminar('b2'); return [[ok === true && d.items.length === 1 && d.items[0].sku === 'A1', 'elimina y devuelve true'], [d.eliminar('nope') === false, 'false si no existe']]; } }
+];
+const arg = ['sku', 'articulo', 'sku'];
+EJ.forEach((e, i) => {
+  const w = document.createElement('div'); w.style.marginBottom = '20px';
+  const h = document.createElement('h3'); h.textContent = e.t;
+  const ta = document.createElement('textarea'); ta.value = e.ini; ta.setAttribute('aria-label', 'código de ' + e.t); ta.spellcheck = false;
+  const b = document.createElement('button'); b.textContent = 'Comprobar';
+  const r = document.createElement('div'); r.className = 'result'; r.setAttribute('aria-live', 'polite');
+  b.onclick = () => {
+    r.replaceChildren();
+    const line = (ok, m) => { const d = document.createElement('div'); d.className = ok ? 'okc' : 'err'; d.textContent = (ok ? '✔ ' : '✖ ') + m; r.append(d); };
+    try {
+      // el código del alumno solo corre en su propio navegador
+      const f = new Function(arg[i], ta.value);
+      const nombre = e.t.split('(')[0];
+      const M = items => ({ items: items.map(x => ({ ...x })), [nombre](p) { return f.call(this, p); } });
+      e.test(M).forEach(([ok, m]) => line(ok, m));
+    } catch (er) { line(false, 'error: ' + er.message); }
+  };
+  w.append(h, ta, b, r); $('ejs').append(w);
+});
+</script></body></html>
