@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Comprobar paso 3 · Contratos DAO</title><link rel="stylesheet" href="../css/style.css"></head>
+<body>
+<header><h1>Comprobar paso 3 · Contratos DAO</h1><div class="subtitle">Pruebas contra tu código de <code>mi-hypeflip/js/</code></div></header>
+<main class="panel" style="max-width:800px;margin:20px auto"><div id="out" class="result" aria-live="polite"></div></main>
+<script src="comprobar-lib.js"></script>
+<script src="js/modelo.js" onerror="falta('js/modelo.js')"></script>
+<script src="js/dao.js" onerror="falta('js/dao.js')"></script>
+<script>
+if (requiere(['ArticuloDAO', 'CategoriaDAO', 'VentaDAO'])) {
+  const contratos = [
+    ['ArticuloDAO', ArticuloDAO, ['añadir', 'buscarPorSKU', 'listarTodos', 'actualizar', 'eliminar']],
+    ['CategoriaDAO', CategoriaDAO, ['añadir', 'buscarPorId', 'listarTodas']],
+    ['VentaDAO', VentaDAO, ['insertar', 'listarTodas']]];
+  for (const [n, C, metodos] of contratos) {
+    caso(`${n} declara: ${metodos.join(', ')}`, () => metodos.every(m => typeof C.prototype[m] === 'function'));
+    caso(`${n}: cada método sin implementar lanza Error con mensaje`, () => { const o = new C(); return metodos.every(m => { try { o[m](); return false; } catch (e) { return e instanceof Error && e.message.length > 0; } }); });
+  }
+  caso('ArticuloDAO no declara métodos de más (solo los 5 del contrato)', () => Object.getOwnPropertyNames(ArticuloDAO.prototype).filter(m => m !== 'constructor').length === 5);
+  caso('una subclase que implementa el contrato funciona sin tocar nada más', () => {
+    class Falso extends ArticuloDAO { listarTodos() { return ['ok']; } }
+    return new Falso().listarTodos()[0] === 'ok' && lanza(() => new Falso().eliminar('x'));
+  });
+  caso('los contratos son independientes (un DAO no hereda de otro)', () => !(new CategoriaDAO() instanceof ArticuloDAO) && !(new VentaDAO() instanceof CategoriaDAO));
+}
+resumen();
+</script></body></html>

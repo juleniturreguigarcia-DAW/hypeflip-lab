@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Comprobar paso 6 · Vista y Main</title><link rel="stylesheet" href="../css/style.css"></head>
+<body>
+<header><h1>Comprobar paso 6 · Vista y Main</h1><div class="subtitle">Pruebas contra tu código de <code>mi-hypeflip/js/</code></div></header>
+<main class="panel" style="max-width:800px;margin:20px auto"><div id="out" class="result" aria-live="polite"></div></main>
+<script src="comprobar-lib.js"></script>
+<script src="js/modelo.js" onerror="falta('js/modelo.js')"></script>
+<script src="js/dao.js" onerror="falta('js/dao.js')"></script>
+<script src="js/dao-memoria.js" onerror="falta('js/dao-memoria.js')"></script>
+<script src="js/controlador.js" onerror="falta('js/controlador.js')"></script>
+<script src="js/vista.js" onerror="falta('js/vista.js')"></script>
+<script>
+if (requiere(['EstadoArticulo', 'Articulo', 'ArticuloDAOMemoria', 'CategoriaDAOMemoria', 'VentaDAOMemoria', 'TiendaController', 'Vista'])) {
+  const montar = () => {
+    const t = new TiendaController(new ArticuloDAOMemoria(), new CategoriaDAOMemoria(), new VentaDAOMemoria());
+    t.registrarCategoria(1, 'Zapatillas'); t.registrarCategoria(2, 'Ropa');
+    t.registrarArticulo('NK-1', 'Jordan', 'Nike', 180, 1, fHace(30));
+    t.registrarArticulo('SP-1', 'Hoodie', 'Supreme', 220, 2, fHace(20));
+    t.registrarArticulo('NE-1', 'Gorra', 'New Era', 25, 2, fHace(5));
+    t.venderArticulo('NK-1', 260, fHace(10));
+    const raiz = document.createElement('div'); document.body.append(raiz); raiz.hidden = true;
+    const v = new Vista(t, raiz); v.render();
+    return { t, raiz, v };
+  };
+  const filas = (raiz, id) => [...raiz.querySelectorAll('#' + id + ' tbody tr')];
+  const enviar = (raiz, sku, precio) => {
+    const f = raiz.querySelector('#form-venta'); f.querySelector('[name=sku]').value = sku; f.querySelector('[name=precio]').value = precio;
+    const ev = new Event('submit', { cancelable: true, bubbles: true }); f.dispatchEvent(ev); return ev;
+  };
+  caso('render(): #tabla-articulos tiene una fila por artículo (3)', () => filas(montar().raiz, 'tabla-articulos').length === 3);
+  caso('render(): la fila de un artículo muestra SKU, nombre, marca, estado y categoría', () => { const f = filas(montar().raiz, 'tabla-articulos')[0].textContent; return ['NK-1', 'Jordan', 'Nike', 'SOLD', 'Zapatillas'].every(x => f.includes(x)); });
+  caso('render(): #tabla-ventas tiene 1 fila con SKU, 80.00 de beneficio y 20 días', () => { const f = filas(montar().raiz, 'tabla-ventas'); return f.length === 1 && ['NK-1', '80.00', '20'].every(x => f[0].textContent.includes(x)); });
+  caso('render(): #beneficio-total muestra el total con 2 decimales (80.00)', () => montar().raiz.querySelector('#beneficio-total')?.textContent.includes('80.00'));
+  caso('render() es idempotente: llamarlo 2 veces no duplica filas', () => { const { raiz, v } = montar(); v.render(); return filas(raiz, 'tabla-articulos').length === 3 && filas(raiz, 'tabla-ventas').length === 1; });
+  caso('render() refleja cambios hechos en el controlador', () => { const { t, raiz, v } = montar(); t.registrarArticulo('ZZ', 'n', 'm', 1, 1); v.render(); return filas(raiz, 'tabla-articulos').length === 4; });
+  caso('Seguridad: un nombre con HTML se muestra como texto, no se interpreta', () => { const { t, raiz, v } = montar(); t.registrarArticulo('XSS', '<img src=x onerror=alert(1)>', 'm', 1, 1); v.render(); return raiz.querySelector('img') === null && raiz.textContent.includes('<img src=x'); });
+  caso('#form-venta: enviar vende, evita recargar la página (preventDefault) y actualiza tablas y total', () => {
+    const { t, raiz } = montar(); const ev = enviar(raiz, 'SP-1', '300');
+    return ev.defaultPrevented && t.listarArticulosEnStock().length === 1 && filas(raiz, 'tabla-ventas').length === 2 && raiz.querySelector('#beneficio-total').textContent.includes('160.00');
+  });
+  caso('#form-venta con SKU inexistente: no vende y #mensaje explica el fallo', () => {
+    const { t, raiz } = montar(); enviar(raiz, 'NOPE', '10');
+    return t.listarVentas().length === 1 && raiz.querySelector('#mensaje')?.textContent.trim().length > 0;
+  });
+  caso('#form-venta usa fecha de hoy y el controlador valida (precio 0 → no vende)', () => { const { t, raiz } = montar(); enviar(raiz, 'SP-1', '0'); return t.listarVentas().length === 1; });
+  linea(false, 'Falta revisar a mano: abre mi-hypeflip/index.html (ver pista del paso 6) — datos de ejemplo cargados, vender desde el formulario, recargar = datos reiniciados.', true);
+}
+resumen();
+</script></body></html>

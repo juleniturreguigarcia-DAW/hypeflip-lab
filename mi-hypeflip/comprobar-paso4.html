@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Comprobar paso 4 · DAOs en memoria</title><link rel="stylesheet" href="../css/style.css"></head>
+<body>
+<header><h1>Comprobar paso 4 · DAOs en memoria</h1><div class="subtitle">Pruebas contra tu código de <code>mi-hypeflip/js/</code></div></header>
+<main class="panel" style="max-width:800px;margin:20px auto"><div id="out" class="result" aria-live="polite"></div></main>
+<script src="comprobar-lib.js"></script>
+<script src="js/modelo.js" onerror="falta('js/modelo.js')"></script>
+<script src="js/dao.js" onerror="falta('js/dao.js')"></script>
+<script src="js/dao-memoria.js" onerror="falta('js/dao-memoria.js')"></script>
+<script>
+if (requiere(['Articulo', 'Categoria', 'Venta', 'EstadoArticulo', 'ArticuloDAO', 'CategoriaDAO', 'VentaDAO', 'ArticuloDAOMemoria', 'CategoriaDAOMemoria', 'VentaDAOMemoria'])) {
+  const cat = new Categoria(1, 'Zapatillas');
+  const art = (sku, p = 10) => new Articulo(sku, 'n', 'm', p, fDia(2026, 1, 1), EstadoArticulo.STOCK, cat);
+  caso('las 3 implementaciones cumplen su contrato (instanceof)', () => new ArticuloDAOMemoria() instanceof ArticuloDAO && new CategoriaDAOMemoria() instanceof CategoriaDAO && new VentaDAOMemoria() instanceof VentaDAO);
+  caso('Artículos: añadir + listarTodos', () => { const d = new ArticuloDAOMemoria(); d.añadir(art('A1')); d.añadir(art('B2')); return d.listarTodos().length === 2; });
+  caso('Artículos: listarTodos devuelve una COPIA (modificarla no afecta al DAO)', () => { const d = new ArticuloDAOMemoria(); d.añadir(art('A1')); d.listarTodos().push(art('X')); d.listarTodos().length = 0; return d.listarTodos().length === 1; });
+  caso('Artículos: buscarPorSKU ignora mayúsculas', () => { const d = new ArticuloDAOMemoria(); d.añadir(art('Ab-1')); return d.buscarPorSKU('aB-1')?.sku === 'Ab-1'; });
+  caso('Artículos: buscarPorSKU devuelve null (no undefined) si no existe', () => new ArticuloDAOMemoria().buscarPorSKU('zz') === null);
+  caso('Artículos: actualizar reemplaza y devuelve true', () => { const d = new ArticuloDAOMemoria(); d.añadir(art('A1', 10)); const ok = d.actualizar(art('a1', 99)); return ok === true && d.listarTodos().length === 1 && d.buscarPorSKU('A1').precioAdquisicion === 99; });
+  caso('Artículos: actualizar devuelve false si no existe y no añade nada', () => { const d = new ArticuloDAOMemoria(); return d.actualizar(art('A1')) === false && d.listarTodos().length === 0; });
+  caso('Artículos: eliminar quita uno (ignorando mayúsculas) y devuelve true / false', () => { const d = new ArticuloDAOMemoria(); d.añadir(art('A1')); d.añadir(art('B2')); return d.eliminar('b2') === true && d.listarTodos().length === 1 && d.eliminar('nope') === false; });
+  caso('Artículos: el DAO NO valida SKU repetidos (eso es del controlador)', () => { const d = new ArticuloDAOMemoria(); d.añadir(art('A1')); d.añadir(art('A1')); return d.listarTodos().length === 2; });
+  caso('Dos instancias no comparten datos', () => { const a = new ArticuloDAOMemoria(), b = new ArticuloDAOMemoria(); a.añadir(art('A1')); return b.listarTodos().length === 0; });
+  caso('La lista interna es privada (Object.keys vacío)', () => Object.keys(new ArticuloDAOMemoria()).length === 0 && Object.keys(new CategoriaDAOMemoria()).length === 0 && Object.keys(new VentaDAOMemoria()).length === 0);
+  caso('Categorías: añadir, buscarPorId y listarTodas', () => { const d = new CategoriaDAOMemoria(); d.añadir(cat); d.añadir(new Categoria(2, 'Ropa')); return d.buscarPorId(2)?.nombre === 'Ropa' && d.listarTodas().length === 2; });
+  caso('Categorías: buscarPorId devuelve null si no existe', () => new CategoriaDAOMemoria().buscarPorId(99) === null);
+  caso('Categorías: listarTodas devuelve una copia', () => { const d = new CategoriaDAOMemoria(); d.añadir(cat); d.listarTodas().length = 0; return d.listarTodas().length === 1; });
+  caso('Ventas: insertar + listarTodas (copia)', () => { const d = new VentaDAOMemoria(); d.insertar(new Venta(1, art('A1'), 20, fDia(2026, 2, 1))); d.listarTodas().length = 0; return d.listarTodas().length === 1; });
+}
+resumen();
+</script></body></html>

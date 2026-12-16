@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Comprobar paso 1 · Modelo base</title><link rel="stylesheet" href="../css/style.css"></head>
+<body>
+<header><h1>Comprobar paso 1 · Modelo base</h1><div class="subtitle">Pruebas contra tu código de <code>mi-hypeflip/js/</code></div></header>
+<main class="panel" style="max-width:800px;margin:20px auto"><div id="out" class="result" aria-live="polite"></div></main>
+<script src="comprobar-lib.js"></script>
+<script src="js/modelo.js" onerror="falta('js/modelo.js')"></script>
+<script>
+if (requiere(['EstadoArticulo', 'Articulo'])) {
+  const nuevo = () => new Articulo('A1', 'Zapatillas', 'Nike', 75.5, fDia(2026, 1, 5), EstadoArticulo.STOCK);
+  caso('EstadoArticulo.STOCK y .SOLD existen y son distintos', () => EstadoArticulo.STOCK && EstadoArticulo.SOLD && EstadoArticulo.STOCK !== EstadoArticulo.SOLD);
+  caso('EstadoArticulo está congelado (no se puede alterar)', () => Object.isFrozen(EstadoArticulo));
+  caso('getters devuelven lo del constructor', () => { const a = nuevo(); return a.sku === 'A1' && a.nombre === 'Zapatillas' && a.marca === 'Nike' && a.precioAdquisicion === 75.5 && a.estado === EstadoArticulo.STOCK && a.fechaAdquisicion instanceof Date; });
+  caso('setters cambian el valor', () => { const a = nuevo(); a.nombre = 'Otra'; a.estado = EstadoArticulo.SOLD; return a.nombre === 'Otra' && a.estado === EstadoArticulo.SOLD; });
+  caso('campos privados de verdad (Object.keys vacío)', () => Object.keys(nuevo()).length === 0);
+  caso('precio negativo lanza Error y conserva el anterior', () => { const a = nuevo(); return lanza(() => { a.precioAdquisicion = -5; }) && a.precioAdquisicion === 75.5; });
+  caso('precio válido sí se acepta', () => { const a = nuevo(); a.precioAdquisicion = 10; return a.precioAdquisicion === 10; });
+  caso('construir con precio negativo también lanza Error', () => lanza(() => new Articulo('A1', 'x', 'y', -1, fHoy(), EstadoArticulo.STOCK)));
+  caso('estado inválido lanza Error y conserva el anterior', () => { const a = nuevo(); return lanza(() => { a.estado = 'LOQUESEA'; }) && a.estado === EstadoArticulo.STOCK; });
+  caso('toString con formato "sku | nombre | marca | 75.50 € | fecha | estado"', () => { const s = nuevo().toString(); return s.startsWith('A1 | Zapatillas | Nike | 75.50 € | ') && s.endsWith(' | ' + EstadoArticulo.STOCK); });
+}
+resumen();
+</script></body></html>

@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Comprobar paso 5 · Controlador</title><link rel="stylesheet" href="../css/style.css"></head>
+<body>
+<header><h1>Comprobar paso 5 · Controlador</h1><div class="subtitle">Pruebas contra tu código de <code>mi-hypeflip/js/</code></div></header>
+<main class="panel" style="max-width:800px;margin:20px auto"><div id="out" class="result" aria-live="polite"></div></main>
+<script src="comprobar-lib.js"></script>
+<script src="js/modelo.js" onerror="falta('js/modelo.js')"></script>
+<script src="js/dao.js" onerror="falta('js/dao.js')"></script>
+<script src="js/dao-memoria.js" onerror="falta('js/dao-memoria.js')"></script>
+<script src="js/controlador.js" onerror="falta('js/controlador.js')"></script>
+<script>
+if (requiere(['EstadoArticulo', 'Articulo', 'ArticuloDAOMemoria', 'CategoriaDAOMemoria', 'VentaDAOMemoria', 'TiendaController'])) {
+  const nuevo = () => {
+    const a = new ArticuloDAOMemoria(), c = new CategoriaDAOMemoria(), v = new VentaDAOMemoria();
+    const t = new TiendaController(a, c, v);
+    t.registrarCategoria(1, 'Zapatillas'); t.registrarCategoria(2, 'Ropa');
+    return t;
+  };
+  // --- categorías
+  caso('registrarCategoria: válida → true y aparece en listaCategorias()', () => { const t = nuevo(); return t.registrarCategoria(3, 'Accesorios') === true && t.listaCategorias().length === 3; });
+  caso('registrarCategoria: id repetido → false', () => nuevo().registrarCategoria(1, 'Otra') === false);
+  caso('registrarCategoria: nombre vacío, en blanco o null → false', () => { const t = nuevo(); return t.registrarCategoria(9, '') === false && t.registrarCategoria(9, '   ') === false && t.registrarCategoria(9, null) === false && t.listaCategorias().length === 2; });
+  // --- artículos
+  caso('registrarArticulo: válido → true; queda en STOCK con su Categoria', () => { const t = nuevo(); const ok = t.registrarArticulo('A1', 'Jordan', 'Nike', 180, 1, fHace(5)); const a = t.listarArticulos()[0]; return ok === true && a.estado === EstadoArticulo.STOCK && a.categoria.nombre === 'Zapatillas'; });
+  caso('registrarArticulo: sin fecha → fecha de hoy (00:00)', () => { const t = nuevo(); t.registrarArticulo('A1', 'Jordan', 'Nike', 180, 1); return t.listarArticulos()[0].fechaAdquisicion.getTime() === fHoy().getTime(); });
+  const rechaza = (m, f) => caso('registrarArticulo rechaza: ' + m, () => { const t = nuevo(); t.registrarArticulo('OK', 'n', 'm', 10, 1); return f(t) === false && t.listarArticulos().length === 1; });
+  rechaza('SKU en blanco', t => t.registrarArticulo(' ', 'n', 'm', 10, 1));
+  rechaza('nombre vacío', t => t.registrarArticulo('B', '', 'm', 10, 1));
+  rechaza('marca null', t => t.registrarArticulo('B', 'n', null, 10, 1));
+  rechaza('precio negativo', t => t.registrarArticulo('B', 'n', 'm', -1, 1));
+  rechaza('fecha futura', t => t.registrarArticulo('B', 'n', 'm', 10, 1, fHace(-2)));
+  rechaza('categoría inexistente', t => t.registrarArticulo('B', 'n', 'm', 10, 99));
+  rechaza('SKU repetido (aunque cambien las mayúsculas)', t => t.registrarArticulo('ok', 'n', 'm', 10, 1));
+  caso('listarArticulosEnStock excluye los vendidos', () => { const t = nuevo(); t.registrarArticulo('A', 'n', 'm', 10, 1, fHace(9)); t.registrarArticulo('B', 'n', 'm', 10, 1, fHace(9)); t.venderArticulo('A', 20, fHace(1)); return t.listarArticulosEnStock().length === 1 && t.listarArticulos().length === 2; });
+  caso('eliminarArticulo: true si existía, false si no', () => { const t = nuevo(); t.registrarArticulo('A', 'n', 'm', 10, 1); return t.eliminarArticulo('a') === true && t.eliminarArticulo('a') === false && t.listarArticulos().length === 0; });
+  // --- ventas
+  const conArt = () => { const t = nuevo(); t.registrarArticulo('A', 'Jordan', 'Nike', 180, 1, fHace(30)); t.registrarArticulo('B', 'Hoodie', 'Supreme', 220, 2, fHace(20)); return t; };
+  caso('venderArticulo: válido → true, artículo SOLD, venta con id 1', () => { const t = conArt(); const ok = t.venderArticulo('A', 260, fHace(10)); return ok === true && t.listarArticulos()[0].estado === EstadoArticulo.SOLD && t.listarVentas().length === 1 && t.listarVentas()[0].id === 1; });
+  caso('venderArticulo: el id de venta se autoincrementa (2ª venta = id 2)', () => { const t = conArt(); t.venderArticulo('A', 260, fHace(10)); t.venderArticulo('B', 300, fHace(5)); return t.listarVentas()[1].id === 2; });
+  const noVende = (m, f) => caso('venderArticulo rechaza: ' + m, () => { const t = conArt(); return f(t) === false && t.listarVentas().length === 0 && t.listarArticulosEnStock().length === 2; });
+  noVende('SKU inexistente', t => t.venderArticulo('ZZ', 10, fHoy()));
+  noVende('precio 0', t => t.venderArticulo('A', 0, fHoy()));
+  noVende('precio negativo', t => t.venderArticulo('A', -5, fHoy()));
+  noVende('fecha futura', t => t.venderArticulo('A', 10, fHace(-3)));
+  noVende('fecha anterior a la adquisición', t => t.venderArticulo('A', 10, fHace(31)));
+  noVende('fecha null', t => t.venderArticulo('A', 10, null));
+  caso('venderArticulo rechaza vender dos veces el mismo', () => { const t = conArt(); t.venderArticulo('A', 260, fHace(1)); return t.venderArticulo('A', 270, fHoy()) === false && t.listarVentas().length === 1; });
+  caso('calcularBeneficioTotal suma los beneficios (80 + 80 = 160; sin ventas = 0)', () => { const t = conArt(); const cero = t.calcularBeneficioTotal() === 0; t.venderArticulo('A', 260, fHace(10)); t.venderArticulo('B', 300, fHace(5)); return cero && t.calcularBeneficioTotal() === 160; });
+  // --- el controlador usa los DAOs recibidos
+  caso('Usa los DAOs que le inyectan (no guarda datos propios)', () => {
+    const llamadas = []; class Espia extends ArticuloDAOMemoria { añadir(a) { llamadas.push('añadir'); super.añadir(a); } buscarPorSKU(s) { llamadas.push('buscar'); return super.buscarPorSKU(s); } }
+    const c = new CategoriaDAOMemoria(); const t = new TiendaController(new Espia(), c, new VentaDAOMemoria());
+    t.registrarCategoria(1, 'Z'); t.registrarArticulo('A', 'n', 'm', 1, 1);
+    return llamadas.includes('buscar') && llamadas.includes('añadir') && c.listarTodas().length === 1;
+  });
+  // --- desafío opcional (informes y mantenimiento)
+  const op = (m, f) => caso('DESAFÍO ' + m, f, true);
+  op('modificarPrecio: cambia en STOCK; false si SOLD, negativo o inexistente', () => { const t = conArt(); t.venderArticulo('B', 300, fHace(1)); return t.modificarPrecio('A', 150) === true && t.listarArticulos()[0].precioAdquisicion === 150 && t.modificarPrecio('B', 1) === false && t.modificarPrecio('A', -1) === false && t.modificarPrecio('ZZ', 1) === false; });
+  op('listarArticulosPorCategoria(id)', () => { const t = conArt(); return t.listarArticulosPorCategoria(1).length === 1 && t.listarArticulosPorCategoria(2)[0].sku === 'B' && t.listarArticulosPorCategoria(9).length === 0; });
+  const meses = () => { const t = nuevo(); t.registrarArticulo('A', 'n', 'm', 100, 1, fDia(2020, 1, 1)); t.registrarArticulo('B', 'n', 'm', 100, 1, fDia(2020, 1, 1)); t.registrarArticulo('C', 'n', 'm', 100, 1, fDia(2020, 1, 1)); t.venderArticulo('A', 150, fDia(2020, 3, 10)); t.venderArticulo('B', 130, fDia(2020, 3, 28)); t.venderArticulo('C', 200, fDia(2020, 4, 2)); return t; };
+  op('listarVentasDelMes(año, mes 1-12)', () => { const t = meses(); return t.listarVentasDelMes(2020, 3).length === 2 && t.listarVentasDelMes(2020, 4).length === 1 && t.listarVentasDelMes(2021, 3).length === 0; });
+  op('calcularBeneficioDelMes (50 + 30 = 80 en marzo 2020)', () => meses().calcularBeneficioDelMes(2020, 3) === 80);
+  op('listarArticulosEstancados(dias): en STOCK y adquiridos antes de hoy − días', () => { const t = nuevo(); t.registrarArticulo('VIEJO', 'n', 'm', 1, 1, fHace(100)); t.registrarArticulo('NUEVO', 'n', 'm', 1, 1, fHace(10)); t.registrarArticulo('VENDIDO', 'n', 'm', 1, 1, fHace(100)); t.venderArticulo('VENDIDO', 5, fHace(1)); const e = t.listarArticulosEstancados(30); return e.length === 1 && e[0].sku === 'VIEJO'; });
+}
+resumen();
+</script></body></html>

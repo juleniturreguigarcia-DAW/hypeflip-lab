@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Comprobar paso 2 · Categoría y Venta</title><link rel="stylesheet" href="../css/style.css"></head>
+<body>
+<header><h1>Comprobar paso 2 · Categoría y Venta</h1><div class="subtitle">Pruebas contra tu código de <code>mi-hypeflip/js/</code></div></header>
+<main class="panel" style="max-width:800px;margin:20px auto"><div id="out" class="result" aria-live="polite"></div></main>
+<script src="comprobar-lib.js"></script>
+<script src="js/modelo.js" onerror="falta('js/modelo.js')"></script>
+<script>
+if (requiere(['EstadoArticulo', 'Articulo', 'Categoria', 'Venta'])) {
+  const cat = new Categoria(1, 'Zapatillas');
+  const art = (p = 180, f = fDia(2026, 9, 1)) => new Articulo('NK-JO1-RET', 'Jordan 1', 'Nike', p, f, EstadoArticulo.STOCK, cat);
+  caso('Categoria: id y nombre se leen', () => cat.id === 1 && cat.nombre === 'Zapatillas');
+  caso('Categoria es de solo lectura: asignar id o nombre no los cambia', () => { try { cat.id = 9; cat.nombre = 'x'; } catch {} return cat.id === 1 && cat.nombre === 'Zapatillas'; });
+  caso('Categoria.toString() = "1 - Zapatillas"', () => cat.toString() === '1 - Zapatillas');
+  caso('Articulo recibe la categoría (7º parámetro) y la devuelve', () => art().categoria === cat);
+  caso('(paso 1 sigue vivo) Articulo.toString() sigue empezando por sku | nombre | marca', () => art().toString().startsWith('NK-JO1-RET | Jordan 1 | Nike | 180.00 € | '));
+  const venta = () => new Venta(1, art(), 260, fDia(2026, 9, 20));
+  caso('Venta: id, articulo, precioVenta, fechaVenta', () => { const v = venta(); return v.id === 1 && v.articulo instanceof Articulo && v.precioVenta === 260 && v.fechaVenta instanceof Date; });
+  caso('Venta es de solo lectura: asignar precioVenta no lo cambia', () => { const v = venta(); try { v.precioVenta = 1; } catch {} return v.precioVenta === 260; });
+  caso('Venta.beneficio = precioVenta − precioAdquisicion (80)', () => venta().beneficio === 80);
+  caso('Venta.diasEnStock = días entre adquisición y venta (19)', () => venta().diasEnStock === 19);
+  caso('beneficio negativo si se vende por debajo del coste', () => new Venta(2, art(200), 150, fDia(2026, 9, 20)).beneficio === -50);
+  caso('Venta.toString() = "Venta 1 | SKU | 260.00 € | fecha"', () => venta().toString().startsWith('Venta 1 | NK-JO1-RET | 260.00 € | '));
+  caso('beneficio se calcula al pedirlo: si cambia el precio del artículo, cambia el beneficio', () => { const a = art(); const v = new Venta(3, a, 260, fDia(2026, 9, 20)); a.precioAdquisicion = 100; return v.beneficio === 160; });
+}
+resumen();
+</script></body></html>
