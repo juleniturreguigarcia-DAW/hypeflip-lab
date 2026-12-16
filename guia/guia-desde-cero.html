@@ -1,0 +1,1279 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Guía HypeFlip desde cero (Java)</title>
+<style>
+:root{--bg:#0f172a;--panel:#1e293b;--panel2:#334155;--accent:#38bdf8;--ok:#22c55e;--warn:#f59e0b;--text:#f8fafc;--muted:#cbd5e1}
+*{box-sizing:border-box}
+body{margin:0;font-family:Segoe UI,Arial,sans-serif;background:var(--bg);color:var(--text);line-height:1.6}
+header{padding:24px;text-align:center;background:#020617;border-bottom:2px solid var(--accent)}
+header h1{margin:0 0 6px} header p{margin:0;color:var(--muted)}
+main{max-width:980px;margin:0 auto;padding:20px}
+nav.toc{background:var(--panel);border-radius:12px;padding:14px 22px;margin-bottom:24px}
+nav.toc ol{margin:6px 0;padding-left:20px;columns:2} nav.toc a{color:var(--accent);text-decoration:none}
+section{background:var(--panel);border-radius:12px;padding:6px 22px 16px;margin-bottom:22px}
+h2{color:var(--accent);border-bottom:1px solid var(--panel2);padding-bottom:6px}
+h4{color:var(--warn);margin-bottom:4px}
+code{background:#020617;color:#7dd3fc;padding:1px 5px;border-radius:4px;font-family:Consolas,monospace;font-size:.92em}
+pre{margin:0 0 14px;background:#020617;border:1px solid var(--panel2);border-top:none;border-radius:0 0 8px 8px;padding:12px 14px;overflow-x:auto}
+pre code{background:none;padding:0;color:#e2e8f0;font-size:.85em;line-height:1.45}
+.file{margin-top:14px;background:var(--panel2);color:var(--accent);font:600 .8em Consolas,monospace;padding:5px 14px;border-radius:8px 8px 0 0}
+.file.tmp{color:var(--warn)}
+table{width:100%;border-collapse:collapse;margin:10px 0;font-size:.92em}
+th,td{border:1px solid var(--panel2);padding:6px 9px;text-align:left;vertical-align:top} th{background:var(--panel2)}
+.note{border-left:4px solid var(--warn);background:#2a2113;padding:8px 14px;border-radius:0 8px 8px 0}
+.check{border-left:4px solid var(--ok);background:#10281c;padding:8px 14px;border-radius:0 8px 8px 0}
+li{margin:3px 0}
+</style>
+</head>
+<body>
+<header><h1>HypeFlip desde cero — Java puro</h1>
+<p>Guía paso a paso para construir exactamente <code>info/hypeflipJulen</code> · basada en Teoria1 y Teoria2</p></header>
+<main>
+<nav class="toc"><b>Índice</b><ol start="0"><li><a href="#p0">0. Qué vas a construir y cómo encaja</a></li><li><a href="#p1">1. Preparar el entorno y el proyecto vacío</a></li><li><a href="#p2">2. Modelo (1/4): <code>EstadoArticulo</code>, un enum</a></li><li><a href="#p3">3. Modelo (2/4): <code>Categoria</code></a></li><li><a href="#p4">4. Modelo (3/4): <code>Articulo</code></a></li><li><a href="#p5">5. Modelo (4/4): <code>Venta</code></a></li><li><a href="#p6">6. Probar el modelo antes de seguir</a></li><li><a href="#p7">7. DAO (1/2): las interfaces, los contratos</a></li><li><a href="#p8">8. DAO (2/2): las implementaciones en memoria</a></li><li><a href="#p9">9. Probar los DAO con <code>PruebaDAO</code></a></li><li><a href="#p10">10. Controlador: <code>TiendaController</code></a></li><li><a href="#p11">11. Vista: <code>VistaConsola</code></a></li><li><a href="#p12">12. <code>Main</code>: el punto de montaje</a></li><li><a href="#p13">13. Compilar, ejecutar y comprobar</a></li><li><a href="#p14">14. Repaso: preguntas de comprensión</a></li><li><a href="#p15">Apéndice: mapa de los apuntes</a></li></ol></nav>
+<section id="p0"><h2>0. Qué vas a construir y cómo encaja</h2>
+<p>HypeFlip es una app de <b>consola</b> para gestionar la reventa de zapatillas y ropa: registras artículos que compras, los vendes y ves el beneficio. Esta guía te lleva de la carpeta vacía a <b>exactamente</b> el proyecto <code>info/hypeflipJulen/hypeflip</code>. Todo el código de las cajas negras es el original, copiado tal cual.</p>
+<p>Como ya conoces POO, la clave no es qué es una clase sino <b>quién es responsable de qué</b>. El proyecto sigue <b>MVC</b> con el patrón <b>DAO</b> (Teoria2 §2.8 y §2.9):</p>
+<table>
+<tr><th>Capa</th><th>Paquete</th><th>Responsabilidad</th><th>Prohibido en ella</th></tr>
+<tr><td>Modelo (datos)</td><td><code>model</code></td><td>Qué es un Artículo, una Categoría, una Venta</td><td>Leer teclado, imprimir</td></tr>
+<tr><td>Modelo (acceso)</td><td><code>dao</code></td><td>Guardar y recuperar objetos</td><td>Reglas de negocio</td></tr>
+<tr><td>Controlador</td><td><code>controller</code></td><td>Reglas de negocio: qué se permite y qué no</td><td><code>Scanner</code>, <code>System.out</code>, <code>new ...DAOMemoria()</code></td></tr>
+<tr><td>Vista</td><td><code>view</code></td><td>Hablar con el usuario por consola</td><td>Tocar un DAO directamente</td></tr>
+<tr><td>Arranque</td><td><code>app</code></td><td>Crear las piezas y conectarlas</td><td>—</td></tr>
+</table>
+<p>Flujo de una petición: <b>Vista → Controlador → DAO → lista en memoria</b>. Nunca se salta un escalón.</p>
+<p>Por eso el orden de construcción es de <b>dentro hacia fuera</b>: primero lo que no depende de nada (modelo), luego lo que lo usa (DAO), luego las reglas (controlador), luego la pantalla (vista) y al final el <code>Main</code> que lo conecta. Así en cada paso puedes compilar y comprobar.</p>
+</section><section id="p1"><h2>1. Preparar el entorno y el proyecto vacío</h2>
+<p><b>Qué:</b> carpeta, estructura de paquetes, Maven mínimo y Git. (Teoria1 §2.2, §2.10 y paso 1; Teoria2 §17 pasos 1-2.)</p>
+<p><b>Estructura que debe quedar</b> (Maven exige <code>src/main/java</code>; cada paquete es una carpeta):</p>
+<div class="file tmp">Estructura de carpetas</div><pre><code>hypeflip/
+├── pom.xml
+├── .gitignore
+└── src/main/java/hypeflip/
+    ├── app/
+    ├── model/
+    ├── dao/
+    ├── controller/
+    ├── view/
+    └── ejemplos/
+</code></pre>
+<p><b>pom.xml</b> — tu proyecto no usa ninguna dependencia; solo fija la versión de Java:</p>
+<div class="file">pom.xml</div><pre><code>&lt;?xml version=&quot;1.0&quot; encoding=&quot;UTF-8&quot;?&gt;
+&lt;project xmlns=&quot;http://maven.apache.org/POM/4.0.0&quot;
+         xmlns:xsi=&quot;http://www.w3.org/2001/XMLSchema-instance&quot;
+         xsi:schemaLocation=&quot;http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd&quot;&gt;
+    &lt;modelVersion&gt;4.0.0&lt;/modelVersion&gt;
+
+    &lt;groupId&gt;hypeflip&lt;/groupId&gt;
+    &lt;artifactId&gt;hypeflip&lt;/artifactId&gt;
+    &lt;version&gt;1.0-SNAPSHOT&lt;/version&gt;
+
+    &lt;properties&gt;
+        &lt;maven.compiler.source&gt;21&lt;/maven.compiler.source&gt;
+        &lt;maven.compiler.target&gt;21&lt;/maven.compiler.target&gt;
+    &lt;/properties&gt;
+
+&lt;/project&gt;
+</code></pre>
+<p><b>Por qué:</b> <code>maven.compiler.source/target = 21</code> te permite usar <i>text blocks</i> (<code>"""</code>), <code>switch</code> con flechas y <code>String.formatted</code>, que usa la vista. Maven aquí es solo una convención de carpetas; no descarga nada.</p>
+<p><b>.gitignore</b> y primer commit (comandos de Teoria1 paso 1):</p>
+<div class="file">.gitignore</div><pre><code>bin/
+out/
+.settings/
+.metadata/
+.classpath/
+.project/
+*.class
+.idea/
+*.iml
+.vscode/
+target/
+</code></pre><div class="file tmp">Terminal</div><pre><code>git init
+git add .gitignore pom.xml
+git commit -m &quot;chore: inicializar proyecto Maven y gitignore&quot;
+</code></pre>
+<p><b>Por qué <code>.gitignore</code>:</b> <code>target/</code> y los <code>.class</code> se regeneran al compilar; no son código fuente.</p>
+<p class="check"><b>Comprueba:</b> existen las 6 carpetas dentro de <code>src/main/java/hypeflip/</code> y <code>git status</code> está limpio.</p>
+</section><section id="p2"><h2>2. Modelo (1/4): <code>EstadoArticulo</code>, un enum</h2>
+<p><b>Qué:</b> el estado de un artículo solo puede ser <code>STOCK</code> (lo tengo) o <code>SOLD</code> (vendido).</p>
+<div class="file">src/main/java/hypeflip/model/EstadoArticulo.java</div><pre><code>package hypeflip.model;
+
+public enum EstadoArticulo {
+    STOCK,
+    SOLD
+}
+</code></pre>
+<p><b>Por qué un <code>enum</code> y no un <code>String</code>:</b> en Teoria1 el estado era un <code>String</code> ("STOCK"/"SOLD") y nada impedía escribir "stok". Con <code>enum</code> el compilador solo acepta los dos valores. Además se compara con <code>==</code> (con <code>String</code> habría que usar <code>equals</code>).</p>
+<p class="check"><b>Comprueba:</b> compila (ver paso 13 para el comando; hasta ahora solo hay un fichero).</p>
+</section><section id="p3"><h2>3. Modelo (2/4): <code>Categoria</code></h2>
+<p><b>Qué:</b> agrupa artículos (Zapatillas, Ropa, Accesorios). Tiene <code>id</code> y <code>nombre</code>.</p>
+<div class="file">src/main/java/hypeflip/model/Categoria.java</div><pre><code>package hypeflip.model;
+
+public class Categoria {
+    private final int id;
+    private final String nombre;
+
+    public Categoria(int id, String nombre) {
+        this.id = id;
+        this.nombre = nombre;
+    }
+
+    public int getId() {
+        return id;
+    }
+
+    public String getNombre() {
+        return nombre;
+    }
+
+    @Override 
+    public String toString(){
+        return this.id + &quot; - &quot; + this.nombre;
+    }
+    
+}
+</code></pre>
+<p><b>Por qué cada decisión:</b></p>
+<ul>
+<li><code>private final</code> en los dos campos: una categoría no cambia una vez creada (inmutabilidad, Teoria1 §2.9). Por eso no hay setters.</li>
+<li>El constructor usa <code>this.id = id</code> para distinguir el atributo del parámetro (Teoria1 §2.6).</li>
+<li><code>toString()</code> con <code>@Override</code>: así <code>println(categoria)</code> muestra <code>1 - Zapatillas</code> en vez de una dirección de memoria.</li>
+</ul>
+<p class="note">En tu fichero original verás <code>this.id + " - " + this.nombre</code>; es equivalente a quitar el <code>this.</code>.</p>
+</section><section id="p4"><h2>4. Modelo (3/4): <code>Articulo</code></h2>
+<p><b>Qué:</b> la entidad principal. Es la clase de Teoria1 (paso 2), evolucionada en Teoria2: el <code>estado</code> pasa de <code>String</code> a <code>EstadoArticulo</code> y aparece <code>Categoria</code>.</p>
+<div class="file">src/main/java/hypeflip/model/Articulo.java</div><pre><code>package hypeflip.model;
+
+import java.time.LocalDate;
+
+public class Articulo{
+    private String sku;
+    private String nombre;
+    private String marca;
+    private double precioAdquisicion;
+    private LocalDate fechaAdquisicion;
+    private EstadoArticulo estado; // Solo debe admitir los valores de texto: &quot;STOCK&quot; o &quot;SOLD&quot;
+    private Categoria categoria;
+    
+    public Articulo(String sku, String nombre, String marca, double precioAdquisicion, LocalDate fechaAdquisicion,
+            EstadoArticulo estado, Categoria categoria) {
+        this.sku = sku;
+        this.nombre = nombre;
+        this.marca = marca;
+        this.precioAdquisicion = precioAdquisicion;
+        this.fechaAdquisicion = fechaAdquisicion;
+        this.estado = estado;
+        this.categoria = categoria;
+    }
+
+    public String getSku() {
+        return sku;
+    }
+
+    public void setSku(String sku) {
+        this.sku = sku;
+    }
+
+    public String getNombre() {
+        return nombre;
+    }
+
+    public void setNombre(String nombre) {
+        this.nombre = nombre;
+    }
+
+    public String getMarca() {
+        return marca;
+    }
+
+    public void setMarca(String marca) {
+        this.marca = marca;
+    }
+
+    public double getPrecioAdquisicion() {
+        return precioAdquisicion;
+    }
+
+    public void setPrecioAdquisicion(double precioAdquisicion) {
+        if (this.precioAdquisicion &lt; 0){
+            System.err.println(&quot;El precio de adquisición NO PUEDE SER NEGATIVO&quot;);
+        } else {
+            this.precioAdquisicion = precioAdquisicion;
+        }
+    }
+
+    public LocalDate getFechaAdquisicion() {
+        return fechaAdquisicion;
+    }
+
+    public void setFechaAdquisicion(LocalDate fechaAdquisicion) {
+        this.fechaAdquisicion = fechaAdquisicion;
+    }
+
+    public EstadoArticulo getEstado() {
+        return estado;
+    }
+
+    public void setEstado(EstadoArticulo estado) {
+        this.estado = estado;
+    }
+
+    public Categoria getCategoria() {
+        return categoria;
+    }
+
+    public void setCategoria(Categoria categoria) {
+        this.categoria = categoria;
+    }
+
+    @Override
+    public String toString() {
+        /*return &quot;%s | %s | %s | %.2f € | %s | %s | %s&quot;.formatted(
+            sku, nombre, marca, precioAdquisicion, fechaAdquisicion, estado, categoria.getNombre());*/
+        return String.format(&quot;%s | %s | %s | %.2f € | %s | %s | %s&quot;,
+                sku, nombre, marca, precioAdquisicion, fechaAdquisicion, estado, categoria.getNombre());
+    }
+
+
+}
+</code></pre>
+<p><b>Cómo leerla, de arriba abajo:</b></p>
+<ul>
+<li><b>Atributos <code>private</code></b> (encapsulamiento): nadie fuera de la clase los toca directamente.</li>
+<li><b><code>categoria</code> es un <code>Categoria</code>, no un <code>int</code>:</b> el artículo <i>tiene</i> una categoría (composición). Para mostrar su nombre: <code>categoria.getNombre()</code>.</li>
+<li><b>Constructor con los 7 campos:</b> es lo que usan los DAO y el controlador para crear artículos.</li>
+<li><b>Getters y setters:</b> la puerta de entrada y salida controlada.</li>
+<li><b><code>setPrecioAdquisicion</code> con regla de negocio:</b> es el ejemplo de Teoria1 de "setter que defiende al objeto". Idea: rechazar un precio negativo y avisar por <code>System.err</code>.</li>
+<li><b><code>toString()</code>:</b> usa <code>String.format</code> con <code>%s</code> (texto) y <code>%.2f</code> (decimal con 2 cifras). Fíjate en que el código comentado usa <code>formatted</code>; es la misma idea escrita de otro modo.</li>
+</ul>
+<p class="note"><b>Para tu estudio:</b> mira bien la condición del <code>if</code> de <code>setPrecioAdquisicion</code>. ¿Qué variable compara: el parámetro que llega o el atributo que ya está guardado? Prueba a llamar al setter con <code>-45</code> y piensa qué ocurre. Es una pregunta de comprensión, no la corrijas en <code>info/</code>.</p>
+</section><section id="p5"><h2>5. Modelo (4/4): <code>Venta</code></h2>
+<p><b>Qué:</b> el registro de que un artículo se vendió: id, qué artículo, a qué precio y cuándo.</p>
+<div class="file">src/main/java/hypeflip/model/Venta.java</div><pre><code>package hypeflip.model;
+
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+
+public class Venta {
+    private final int id;
+    private final Articulo articulo;
+    private final double precioVenta;
+    private final LocalDate fechaVenta;
+    
+    public Venta(int id, Articulo articulo, double precioVenta, LocalDate fechaVenta) {
+        this.id = id;
+        this.articulo = articulo;
+        this.precioVenta = precioVenta;
+        this.fechaVenta = fechaVenta;
+    }
+
+    public int getId() {
+        return id;
+    }
+
+    public Articulo getArticulo() {
+        return articulo;
+    }
+
+    public double getPrecioVenta() {
+        return precioVenta;
+    }
+
+    public LocalDate getFechaVenta() {
+        return fechaVenta;
+    }
+
+    public double getBeneficio(){
+        return this.precioVenta - this.articulo.getPrecioAdquisicion();
+    }
+
+    public long getDiasEnStock(){
+        //return ChronoUnit.DAYS.between(this.articulo.getFechaAdquisicion(), this.fechaVenta);
+        return this.articulo.getFechaAdquisicion().until(this.fechaVenta, ChronoUnit.DAYS);
+    }
+    
+    @Override
+    public String toString() {
+        return String.format(&quot;Venta %d | %s | %.2f € | %s&quot;, id, articulo.getSku(), precioVenta, fechaVenta);
+    }   
+
+
+}
+</code></pre>
+<p><b>Por qué cada decisión:</b></p>
+<ul>
+<li><b>Todo <code>final</code></b>: una venta es un hecho histórico; no se edita.</li>
+<li><b><code>Articulo articulo</code></b>: la venta guarda la <i>referencia</i> al objeto, no copia sus datos. Por eso <code>getBeneficio()</code> puede leer <code>articulo.getPrecioAdquisicion()</code>.</li>
+<li><b><code>getBeneficio()</code> y <code>getDiasEnStock()</code> son <i>calculados</i></b>: no hay atributo <code>beneficio</code>. Si hubiera, podría quedar desfasado si cambia el precio. Se calculan cada vez.</li>
+<li><b><code>ChronoUnit.DAYS</code></b> (<code>java.time.temporal</code>) cuenta los días entre dos <code>LocalDate</code>. El original usa <code>fecha.until(otra, ChronoUnit.DAYS)</code>; el comentario muestra la alternativa <code>ChronoUnit.DAYS.between(a, b)</code> — hacen lo mismo.</li>
+<li>Devuelve <code>long</code> porque <code>ChronoUnit</code> cuenta en <code>long</code>.</li>
+</ul>
+</section><section id="p6"><h2>6. Probar el modelo antes de seguir</h2>
+<p><b>Por qué:</b> si el modelo falla, todo lo que construyas encima heredará el fallo. Un <code>main</code> temporal basta. <b>No lo guardes</b> en el proyecto; es solo para comprobar:</p>
+<div class="file tmp">Temporal.java (bórralo después)</div><pre><code>package hypeflip.ejemplos;
+
+import java.time.LocalDate;
+import hypeflip.model.*;
+
+public class Temporal {
+    public static void main(String[] args) {
+        Categoria zapas = new Categoria(1, &quot;Zapatillas&quot;);
+        Articulo a = new Articulo(&quot;NK-1&quot;, &quot;Jordan&quot;, &quot;Nike&quot;, 180.0,
+                LocalDate.of(2026, 9, 1), EstadoArticulo.STOCK, zapas);
+        System.out.println(a);
+        Venta v = new Venta(1, a, 260.0, LocalDate.of(2026, 9, 20));
+        System.out.println(v + &quot; | beneficio &quot; + v.getBeneficio() + &quot; | días &quot; + v.getDiasEnStock());
+    }
+}
+</code></pre>
+<p class="check"><b>Resultado esperado:</b> <code>NK-1 | Jordan | Nike | 180,00 € | 2026-09-01 | STOCK | Zapatillas</code> y la venta con beneficio <code>80.0</code> y <code>19</code> días.</p>
+<p>Commit: <code>git add src/ &amp;&amp; git commit -m "feat: crear modelo (Articulo, Categoria, Venta, EstadoArticulo)"</code>.</p>
+</section><section id="p7"><h2>7. DAO (1/2): las interfaces, los contratos</h2>
+<p><b>Qué:</b> una interfaz por entidad con <b>solo firmas</b>: qué operaciones existen, no cómo se hacen. (Teoria2 §2.7 y §2.8.)</p>
+<p><b>Por qué interfaces:</b> el controlador dependerá de <code>ArticuloDAO</code>, no de la lista concreta. Hoy los datos viven en memoria; mañana podrían estar en un fichero o una base de datos y bastaría con cambiar <b>una línea del <code>Main</code></b>.</p>
+<div class="file">src/main/java/hypeflip/dao/ArticuloDAO.java</div><pre><code>package hypeflip.dao;
+
+import java.util.List;
+
+import hypeflip.model.Articulo;
+
+public interface ArticuloDAO {
+    void añadir(Articulo articulo);
+    Articulo buscarPorSKU(String sku);
+    List&lt;Articulo&gt; listarTodos();
+    boolean actualizar(Articulo articulo);
+    boolean eliminar(String sku);
+}
+</code></pre><div class="file">src/main/java/hypeflip/dao/CategoriaDAO.java</div><pre><code>package hypeflip.dao;
+
+import java.util.List;
+
+import hypeflip.model.Categoria;
+
+public interface CategoriaDAO {
+    void añadir(Categoria categoria);
+    Categoria buscarPorId(int id);   
+    List&lt;Categoria&gt; listarTodas();
+}
+</code></pre><div class="file">src/main/java/hypeflip/dao/VentaDAO.java</div><pre><code>package hypeflip.dao;
+
+import java.util.List;
+
+import hypeflip.model.Venta;
+
+public interface VentaDAO {
+    void insertar(Venta venta);
+    List&lt;Venta&gt; listarTodas();
+}
+</code></pre>
+<p><b>Observa las diferencias a propósito:</b></p>
+<ul>
+<li><b><code>ArticuloDAO</code> es el único con CRUD completo</b> (añadir, buscar, listar, actualizar, eliminar): los artículos cambian y se borran.</li>
+<li><b><code>CategoriaDAO</code></b> solo añade, busca y lista: en esta versión no se editan ni borran.</li>
+<li><b><code>VentaDAO</code></b> solo inserta y lista: una venta es histórica.</li>
+<li><b>Convención de retorno</b> (la verás en las implementaciones): <code>buscar...</code> devuelve <code>null</code> si no existe; <code>actualizar</code> y <code>eliminar</code> devuelven <code>true</code> si existía y <code>false</code> si no.</li>
+</ul>
+</section><section id="p8"><h2>8. DAO (2/2): las implementaciones en memoria</h2>
+<p><b>Qué:</b> clases que <code>implements</code> cada contrato guardando los objetos en un <code>ArrayList</code> (Teoria2 §2.6). Nada se persiste: al cerrar el programa se pierde todo.</p>
+<p><b>Patrón común en las tres:</b></p>
+<ul>
+<li><code>private final List&lt;X&gt; xs = new ArrayList&lt;&gt;();</code> — declarada con la <b>interfaz</b> <code>List</code>, creada con <code>ArrayList</code>.</li>
+<li><code>@Override</code> en cada método: el compilador verifica que cumples el contrato.</li>
+<li><code>listarTodos()</code> devuelve <code>new ArrayList&lt;&gt;(lista)</code>: una <b>copia defensiva</b>. Si devolvieras la lista interna, cualquiera podría hacer <code>.clear()</code> desde fuera.</li>
+</ul>
+<div class="file">src/main/java/hypeflip/dao/CategoriaDAOMemoria.java</div><pre><code>package hypeflip.dao;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import hypeflip.model.Categoria;
+
+public class CategoriaDAOMemoria implements CategoriaDAO{
+
+    private final List&lt;Categoria&gt; categorias = new ArrayList&lt;&gt;();
+
+    @Override
+    public void añadir(Categoria categoria) {
+        this.categorias.add(categoria);
+    }
+
+    @Override
+    public Categoria buscarPorId(int id) {
+        /*int i;
+        for(i=0; i &lt; this.categorias.size(); i++){
+            if (this.categorias.get(i).getId() == id){
+                break;
+            }
+        }
+        if (i == this.categorias.size()){
+            // NO encontrado
+            return null;
+        }
+        return this.categorias.get(i);*/
+        /*
+        for(int i=0; i&lt;categorias.size();i++){
+            if (categorias.get(i).getId()==id){
+                return categorias.get(id);
+            }
+        }
+        return null;
+        */
+        for(Categoria categoria : this.categorias){
+            if (categoria.getId() == id){
+                return categoria;
+            }
+        }
+        return null;
+    }
+
+    @Override
+    public List&lt;Categoria&gt; listarTodas() {
+        return new ArrayList&lt;&gt;(this.categorias);    
+    }
+
+}
+</code></pre>
+<p>En <code>buscarPorId</code> hay tres versiones: dos comentadas y una activa. Las comentadas son los intentos del autor; <b>la del <code>for-each</code> es la buena</b> (nombre semántico <code>categoria</code>, <code>return</code> en cuanto lo encuentra, <code>null</code> al final). Ojo: la segunda comentada devolvía <code>categorias.get(id)</code>, mezclando el <i>id</i> con la <i>posición</i> en la lista, y es un error clásico.</p>
+<div class="file">src/main/java/hypeflip/dao/ArticuloDAOMemoria.java</div><pre><code>package hypeflip.dao;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import hypeflip.model.Articulo;
+
+public class ArticuloDAOMemoria implements ArticuloDAO{
+
+    private final List&lt;Articulo&gt; articulos = new ArrayList&lt;&gt;();
+
+    @Override
+    public void añadir(Articulo articulo) {
+        this.articulos.add(articulo);
+    }
+
+    @Override
+    public Articulo buscarPorSKU(String sku) {
+        for(Articulo articulo : this.articulos){
+            if (articulo.getSku().equalsIgnoreCase(sku)){
+                return articulo;
+            }
+        }
+        return null;
+    }
+
+    @Override
+    public List&lt;Articulo&gt; listarTodos() {
+        return new ArrayList&lt;&gt;(this.articulos);
+    }
+
+    @Override
+    public boolean actualizar(Articulo articulo) {
+        for(int i=0; i&lt;this.articulos.size(); i++){
+            if (this.articulos.get(i).getSku()
+                .equalsIgnoreCase(articulo.getSku())){
+                    this.articulos.set(i, articulo);
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    @Override
+    public boolean eliminar(String sku) {
+        for(int i=0;i&lt;this.articulos.size();i++){
+            if (this.articulos.get(i).getSku()
+                    .equalsIgnoreCase(sku)){
+                this.articulos.remove(i);
+                return true;
+            }
+        }
+        return false;
+    }
+
+}
+</code></pre>
+<ul>
+<li><b><code>equalsIgnoreCase</code></b>: el SKU se busca sin distinguir mayúsculas. Nunca <code>==</code> con textos.</li>
+<li><b><code>actualizar</code> y <code>eliminar</code> recorren con índice</b> (<code>for (int i...)</code>) porque necesitan la <i>posición</i> para <code>set(i, ...)</code> / <code>remove(i)</code>.</li>
+<li><b>Tras <code>remove(i)</code> hay <code>return true</code>:</b> sales del bucle. Eliminar mientras sigues recorriendo da problemas (Teoria2 §16, "no elimines dentro de un for-each").</li>
+</ul>
+<div class="file">src/main/java/hypeflip/dao/VentaDAOMemoria.java</div><pre><code>package hypeflip.dao;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import hypeflip.model.Venta;
+
+public class VentaDAOMemoria implements VentaDAO{
+    private final List&lt;Venta&gt; ventas= new ArrayList&lt;&gt;();
+    @Override
+    public void insertar(Venta venta) {
+        ventas.add(venta);
+    }
+
+    @Override
+    public List&lt;Venta&gt; listarTodas() {
+        return new ArrayList&lt;&gt;(ventas);
+    }
+
+}
+</code></pre>
+<p class="check"><b>Comprueba:</b> compila. Luego el siguiente paso lo ejercita.</p>
+</section><section id="p9"><h2>9. Probar los DAO con <code>PruebaDAO</code></h2>
+<p><b>Qué:</b> este fichero sí forma parte de tu proyecto (<code>ejemplos/</code>). Es un <code>main</code> que usa los DAO <b>sin controlador ni vista</b>, para verlos funcionar solos.</p>
+<div class="file">src/main/java/hypeflip/ejemplos/PruebaDAO.java</div><pre><code>package hypeflip.ejemplos;
+
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+
+import hypeflip.dao.ArticuloDAO;
+import hypeflip.dao.ArticuloDAOMemoria;
+import hypeflip.dao.CategoriaDAO;
+import hypeflip.dao.CategoriaDAOMemoria;
+import hypeflip.model.Articulo;
+import hypeflip.model.Categoria;
+import hypeflip.model.EstadoArticulo;
+
+public class PruebaDAO {
+    public static void main(String[] args) {
+        CategoriaDAO categoriaDAO = new CategoriaDAOMemoria();
+        categoriaDAO.añadir(new Categoria(1,&quot;Zapatillas&quot;));
+        categoriaDAO.añadir(new Categoria(2,&quot;Ropa&quot;));
+        ArticuloDAO articuloDAO = new ArticuloDAOMemoria();
+        articuloDAO.añadir(new Articulo(&quot;zapa-nike&quot;, &quot;Zapatillas Nike&quot;, &quot;Nike&quot;,
+            75.5, LocalDate.now(), 
+            EstadoArticulo.STOCK, categoriaDAO.buscarPorId(1)));
+        articuloDAO.añadir(new Articulo(&quot;zapa-adidas&quot;, &quot;Zapatillas Adidas&quot;, &quot;Adidas&quot;,
+            68, LocalDate.now(), 
+            EstadoArticulo.STOCK, categoriaDAO.buscarPorId(1)));
+        articuloDAO.añadir(new Articulo(&quot;cami-boss&quot;, &quot;Camisa Boss&quot;, &quot;Boss&quot;,
+            96, LocalDate.of(2026, 10,20), 
+            EstadoArticulo.SOLD, categoriaDAO.buscarPorId(2)));
+
+        /*Articulo boss = articuloDAO.buscarPorSKU(&quot;cami-boss&quot;);
+        boss.setPrecioAdquisicion(120);
+        if (articuloDAO.actualizar(boss)){
+            System.out.println(&quot;Actualizado %s&quot;.formatted(articuloDAO.buscarPorSKU(&quot;cami-boss&quot;)));
+        } else {
+            System.out.println(&quot;No existe ningún artículo con ese sku.&quot;);
+        }
+        articuloDAO.eliminar(&quot;cami-boss&quot;);
+        System.out.println(articuloDAO.buscarPorSKU(&quot;cami-boss&quot;));*/
+        System.out.print(&quot;&quot;&quot;
+
+            Artículos en HypeFlip
+            =====================
+
+            %-20s%-20s%-10s%-10s  %-20s%-20s
+            %-20s%-20s%-10s%-10s  %-20s%-20s
+            &quot;&quot;&quot;.formatted(&quot;SKU&quot;,&quot;NOMBRE&quot;,&quot;MARCA&quot;,&quot;PRECIO&quot;,&quot;FECHA&quot;,&quot;CAT.&quot;,
+                &quot;---&quot;,&quot;------&quot;,&quot;-----&quot;,&quot;------&quot;,&quot;-----&quot;,&quot;----&quot;
+            ));
+        for(Articulo articulo : articuloDAO.listarTodos()){
+            System.out.print(&quot;&quot;&quot;
+                %-20s%-20s%-10s%10.2f  %-15s%-20s
+                &quot;&quot;&quot;
+                .formatted(
+                    articulo.getSku(),
+                    articulo.getNombre(),
+                    articulo.getMarca(),
+                    articulo.getPrecioAdquisicion(),
+                    articulo.getFechaAdquisicion().format(DateTimeFormatter.ofPattern(&quot;dd/MMM/yyyy&quot;)),
+                    articulo.getCategoria().getNombre()
+                ));
+        }
+    }
+}
+</code></pre>
+<p><b>Qué practica:</b></p>
+<ul>
+<li><b>Programar contra la interfaz:</b> <code>CategoriaDAO categoriaDAO = new CategoriaDAOMemoria();</code>. El tipo de la variable es la interfaz; solo el <code>new</code> nombra la clase concreta.</li>
+<li><b>Una referencia compartida:</b> <code>categoriaDAO.buscarPorId(1)</code> devuelve <i>el mismo objeto</i> que se añadió, y se lo pasas al <code>Articulo</code>.</li>
+<li><b>Salida con formato:</b> text blocks con <code>%-20s</code> (alinear a la izquierda en 20 columnas) y <code>DateTimeFormatter.ofPattern("dd/MMM/yyyy")</code> para la fecha.</li>
+<li>El bloque comentado grande prueba <code>actualizar</code> y <code>eliminar</code>; descoméntalo tú para verlos.</li>
+</ul>
+<p class="check"><b>Comprueba:</b> imprime una tabla con 3 artículos. Commit: <code>feat: crear DAOs en memoria</code>.</p>
+</section><section id="p10"><h2>10. Controlador: <code>TiendaController</code></h2>
+<p><b>Qué:</b> el cerebro. Recibe los tres DAO y aplica las reglas. Devuelve <code>boolean</code> ("se pudo / no se pudo") o listas; <b>no imprime nada</b>: eso lo decide la vista.</p>
+<p><b>Cómo construirlo sin perderte</b> — en este orden, compilando entre cada bloque:</p>
+<ol>
+<li><b>Constructor con inyección de dependencias:</b> los 3 DAO llegan <i>por parámetro</i> y se guardan en campos <code>final</code>. El controlador no sabe si son de memoria o de fichero. (No hagas <code>new</code> de un DAO aquí dentro.)</li>
+<li><b>Categorías:</b> <code>registrarCategoria</code> y <code>listaCategorias</code>.</li>
+<li><b>Artículos:</b> <code>registrarArticulo</code> (con sobrecarga), <code>listarArticulos</code>, <code>listarArticulosEnStock</code>, <code>eliminarArticulo</code>.</li>
+<li><b>Ventas:</b> <code>venderArticulo</code>, <code>listarVentas</code>, <code>calcularBeneficioTotal</code>.</li>
+<li><b>Desafío:</b> <code>modificarPrecio</code>, <code>listarArticulosPorCategoria</code>, <code>listarVentasDelMes</code>, <code>calcularBeneficioDelMes</code>, <code>listarArticulosEstancados</code>.</li>
+</ol>
+<div class="file">src/main/java/hypeflip/controller/TiendaController.java</div><pre><code>package hypeflip.controller;
+
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+
+import hypeflip.dao.ArticuloDAO;
+import hypeflip.dao.CategoriaDAO;
+import hypeflip.dao.VentaDAO;
+import hypeflip.model.Articulo;
+import hypeflip.model.Categoria;
+import hypeflip.model.EstadoArticulo;
+import hypeflip.model.Venta;
+
+public class TiendaController {
+    // Necesitamos acceso a los DAOs
+    private final ArticuloDAO articuloDAO;
+    private final CategoriaDAO categoriaDAO;
+    private final VentaDAO ventaDAO;
+
+    public TiendaController(ArticuloDAO articuloDAO, CategoriaDAO categoriaDAO, VentaDAO ventaDAO) {
+        this.articuloDAO = articuloDAO;
+        this.categoriaDAO = categoriaDAO;
+        this.ventaDAO = ventaDAO;
+    }
+
+    public boolean registrarCategoria(int id, String nombre){
+        // Si el nombre no existe --&gt; no hacemos la operación
+        if (nombre == null || nombre.isBlank()){
+            return false;
+        }
+        // Si la categoría existe --&gt; no hademos la operacion
+        if (categoriaDAO.buscarPorId(id) != null){
+            return false;
+        }
+        Categoria nueva = new Categoria(id, nombre);
+        categoriaDAO.añadir(nueva);
+        return true;
+    }
+
+    public List&lt;Categoria&gt; listaCategorias(){
+        return categoriaDAO.listarTodas();
+    }
+
+    public boolean registrarArticulo(String sku, String nombre, String marca,
+                                     double precioAdquisicion, int idCategoria,
+                                     LocalDate fechaAdquisicion){
+        if (sku == null || sku.isBlank() || nombre == null || nombre.isBlank()
+            || marca == null || marca.isBlank()){
+                return false;
+        }
+        if (precioAdquisicion &lt; 0 || fechaAdquisicion == null ||
+            fechaAdquisicion.isAfter(LocalDate.now())
+            ){
+                return false;
+        }
+        Categoria categoria = categoriaDAO.buscarPorId(idCategoria);
+        if (categoria == null){
+            return false;
+        }
+        if (articuloDAO.buscarPorSKU(sku) != null){
+            // Artículo YA EXISTE!
+            return false;
+        }
+        Articulo nuevo = new Articulo(
+            sku, 
+            nombre,
+            marca, 
+            precioAdquisicion, 
+            fechaAdquisicion, 
+            EstadoArticulo.STOCK, 
+            categoria);
+        articuloDAO.añadir(nuevo);
+        return true;
+    }
+
+    public boolean registrarArticulo(String sku, String nombre, String marca,
+                                     double precioAdquisicion, int idCategoria){
+        return registrarArticulo(sku, nombre, marca, precioAdquisicion, idCategoria, LocalDate.now());
+    }
+
+    public List&lt;Articulo&gt; listarArticulos(){
+        return articuloDAO.listarTodos();
+    }
+
+    public List&lt;Articulo&gt; listarArticulosEnStock(){
+        List&lt;Articulo&gt; articulosEnStock = new ArrayList&lt;&gt;();
+        for(Articulo articulo : articuloDAO.listarTodos()){
+            if (articulo.getEstado() == EstadoArticulo.STOCK){
+                articulosEnStock.add(articulo);
+            }
+        }
+        return articulosEnStock;
+    }
+
+    public boolean eliminarArticulo(String sku){
+        return articuloDAO.eliminar(sku);
+    }
+
+    public boolean venderArticulo(String sku, double precioVenta, LocalDate fechaVenta){
+        Articulo articulo = articuloDAO.buscarPorSKU(sku);
+        if (articulo == null || articulo.getEstado() == EstadoArticulo.SOLD){
+            return false;
+        }
+        if (precioVenta &lt;= 0){
+            return false;
+        }
+        if (fechaVenta == null || fechaVenta.isAfter(LocalDate.now()) ||
+            fechaVenta.isBefore(articulo.getFechaAdquisicion())){
+                return false;
+        }
+        articulo.setEstado(EstadoArticulo.SOLD);
+        articuloDAO.actualizar(articulo);
+
+        // Calcular el nuevo id
+        int id = ventaDAO.listarTodas().size() + 1;
+        //int id = ventaDAO.listarTodas().getLast().getId() + 1;
+
+        Venta nueva = new Venta(id, articulo, precioVenta, fechaVenta);
+        ventaDAO.insertar(nueva);
+        return true;
+    }
+
+    public List&lt;Venta&gt; listarVentas(){
+        return ventaDAO.listarTodas();
+    }
+
+    public double calcularBeneficioTotal(){
+        double beneficioTotal = 0.0;
+        for(Venta venta : ventaDAO.listarTodas()){
+            beneficioTotal += venta.getBeneficio();
+        }
+        return beneficioTotal;
+    }
+
+    // ===== DESAFÍO: INFORMES Y MANTENIMIENTO DEL INVENTARIO =====
+
+    public boolean modificarPrecio(String sku, double nuevoPrecio){
+        Articulo articulo = articuloDAO.buscarPorSKU(sku);
+        if (articulo == null || articulo.getEstado() != EstadoArticulo.STOCK){
+            return false;
+        }
+        if (nuevoPrecio &lt; 0){
+            return false;
+        }
+        articulo.setPrecioAdquisicion(nuevoPrecio);
+        // Siempre se informa al DAO del cambio, aunque en memoria parezca innecesario
+        articuloDAO.actualizar(articulo);
+        return true;
+    }
+
+    public List&lt;Articulo&gt; listarArticulosPorCategoria(int idCategoria){
+        List&lt;Articulo&gt; articulosDeCategoria = new ArrayList&lt;&gt;();
+        for(Articulo articulo : articuloDAO.listarTodos()){
+            if (articulo.getCategoria().getId() == idCategoria){
+                articulosDeCategoria.add(articulo);
+            }
+        }
+        return articulosDeCategoria;
+    }
+
+    public List&lt;Venta&gt; listarVentasDelMes(int anio, int mes){
+        List&lt;Venta&gt; ventasDelMes = new ArrayList&lt;&gt;();
+        for(Venta venta : ventaDAO.listarTodas()){
+            if (venta.getFechaVenta().getYear() == anio
+                &amp;&amp; venta.getFechaVenta().getMonthValue() == mes){
+                ventasDelMes.add(venta);
+            }
+        }
+        return ventasDelMes;
+    }
+
+    public double calcularBeneficioDelMes(int anio, int mes){
+        double beneficioDelMes = 0.0;
+        // Reutiliza el filtro anterior: la regla del mes queda escrita en un único sitio
+        for(Venta venta : listarVentasDelMes(anio, mes)){
+            beneficioDelMes += venta.getBeneficio();
+        }
+        return beneficioDelMes;
+    }
+
+    public List&lt;Articulo&gt; listarArticulosEstancados(int dias){
+        // LocalDate es inmutable: minusDays devuelve una fecha NUEVA
+        LocalDate fechaLimite = LocalDate.now().minusDays(dias);
+        List&lt;Articulo&gt; estancados = new ArrayList&lt;&gt;();
+        for(Articulo articulo : listarArticulosEnStock()){
+            if (articulo.getFechaAdquisicion().isBefore(fechaLimite)){
+                estancados.add(articulo);
+            }
+        }
+        return estancados;
+    }
+
+}
+</code></pre>
+<h4>Las reglas, método a método</h4>
+<table>
+<tr><th>Método</th><th>Regla</th><th>Por qué</th></tr>
+<tr><td><code>registrarCategoria</code></td><td>Nombre no nulo ni vacío; el id no puede existir ya</td><td>Comprobar <code>null</code> <b>antes</b> de <code>isBlank()</code> evita <code>NullPointerException</code>; <code>||</code> hace cortocircuito</td></tr>
+<tr><td><code>registrarArticulo</code> (6 args)</td><td>Textos no vacíos; precio ≥ 0; fecha no nula ni futura; categoría existente; SKU no repetido</td><td>Cada <code>if</code> acaba en <code>return false</code>: se sale en el primer fallo. Solo si todo pasa se crea el <code>Articulo</code> con estado <code>STOCK</code></td></tr>
+<tr><td><code>registrarArticulo</code> (5 args)</td><td>Igual, con la fecha de hoy</td><td><b>Sobrecarga</b>: mismo nombre, distintos parámetros; delega en la otra</td></tr>
+<tr><td><code>listarArticulosEnStock</code></td><td>Filtra con <code>== EstadoArticulo.STOCK</code></td><td>Construye una lista nueva; con <code>enum</code>, <code>==</code> es lo correcto</td></tr>
+<tr><td><code>venderArticulo</code></td><td>Existe y no está <code>SOLD</code>; precio &gt; 0; fecha no futura ni anterior a la compra</td><td>Cambia el estado, <b>informa al DAO</b> con <code>actualizar</code> y crea la <code>Venta</code> con id = nº de ventas + 1</td></tr>
+<tr><td><code>calcularBeneficioTotal</code></td><td>Suma <code>getBeneficio()</code> de cada venta</td><td>Acumulador <code>double</code> en un <code>for-each</code></td></tr>
+<tr><td><code>modificarPrecio</code></td><td>Solo existentes en <code>STOCK</code>; precio ≥ 0</td><td>Un vendido ya tiene beneficio calculado; cambiarlo falsearía el histórico</td></tr>
+<tr><td><code>listarVentasDelMes</code></td><td><code>getYear()</code> y <code>getMonthValue()</code> coinciden</td><td>La regla del mes queda escrita <b>en un solo sitio</b>…</td></tr>
+<tr><td><code>calcularBeneficioDelMes</code></td><td>Suma sobre <code>listarVentasDelMes</code></td><td>…y la reutiliza este método</td></tr>
+<tr><td><code>listarArticulosEstancados</code></td><td>En stock y comprados antes de <code>hoy - dias</code></td><td><code>LocalDate</code> es inmutable: <code>minusDays</code> <b>devuelve</b> una fecha nueva</td></tr>
+</table>
+<p class="note"><b>Observaciones para tu estudio (sin tocar el original):</b> <code>eliminarArticulo</code> aquí solo delega en el DAO, mientras que Teoria2 §17 impedía borrar artículos <code>SOLD</code>. Piensa qué pasaría con una <code>Venta</code> si borras su artículo. Y el id de venta con <code>size() + 1</code> funciona porque nunca se borran ventas; el comentario <code>getLast()</code> es la otra opción que probó el autor.</p>
+<p class="check"><b>Comprueba:</b> compila. Commit: <code>feat: añadir TiendaController con reglas de negocio</code>.</p>
+</section><section id="p11"><h2>11. Vista: <code>VistaConsola</code></h2>
+<p><b>Qué:</b> el único sitio con <code>Scanner</code> y <code>System.out</code>. Pide datos, llama al controlador y muestra si salió bien.</p>
+<p><b>Orden de construcción:</b></p>
+<ol>
+<li><b>Campos y constructor:</b> recibe <code>TiendaController</code> y <code>Scanner</code> por parámetro. No hay <code>new Scanner</code> dentro.</li>
+<li><b>Métodos de lectura segura</b> (<code>leerTexto</code>, <code>leerEntero</code>, <code>leerDecimal</code>): primero estos, porque todo lo demás los usa.</li>
+<li><b>Mostrar:</b> <code>mostrarTablaArticulos</code>, <code>mostrarTablaVentas</code>, <code>listarCategorias</code>.</li>
+<li><b>Opciones:</b> <code>registrarArticulo</code>, <code>venderArticulo</code>, <code>leerFecha</code>, <code>verVentas</code>…</li>
+<li><b><code>mostrarMenu</code> + <code>iniciar</code></b> al final: el bucle <code>do-while</code> con <code>switch</code> que despacha cada opción.</li>
+</ol>
+<div class="file">src/main/java/hypeflip/view/VistaConsola.java</div><pre><code>package hypeflip.view;
+
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.List;
+import java.util.Scanner;
+
+import javax.swing.plaf.synth.SynthStyle;
+
+import hypeflip.controller.TiendaController;
+import hypeflip.model.Articulo;
+import hypeflip.model.Categoria;
+import hypeflip.model.Venta;
+
+public class VistaConsola {
+    private final TiendaController controlador;
+
+    private final Scanner scanner;
+
+    public VistaConsola(TiendaController controlador, Scanner scanner) {
+        this.controlador = controlador;
+        this.scanner = scanner;
+    }
+
+    // Métodos auxiliares para leer de manera segura
+    private String leerTexto(String mensaje){
+        String texto;
+        do {
+            System.out.print(mensaje);
+            texto = scanner.nextLine().trim();
+        } while (texto.isEmpty());
+        return texto;
+    }
+
+    private int leerEntero(String mensaje){
+        System.out.print(mensaje);
+        while (!scanner.hasNextInt()){
+            System.out.print(&quot;Debe ser un numero entero. &quot; + mensaje);
+            scanner.nextLine();
+        }
+        int valor = scanner.nextInt();
+        scanner.nextLine();
+        return valor;
+    }
+
+    private double leerDecimal(String mensaje){
+        System.out.print(mensaje);
+        while (!scanner.hasNextDouble()){
+            System.out.print(&quot;Debe ser un valor con decimales. &quot; + mensaje);
+            scanner.nextLine();
+        }
+        double valor = scanner.nextDouble();
+        scanner.nextLine();
+        return valor;
+    }
+
+    public void iniciar(){
+        int opcion;
+        do {
+            mostrarMenu();
+            opcion = leerEntero(&quot;Opción [1-5, 7-10, 0 para finalizar] : &quot;);
+            switch (opcion) {
+                case 1 -&gt; listarCategorias();
+                case 2 -&gt; registrarArticulo();
+                case 3 -&gt; listarArticulos();
+                case 4 -&gt; venderArticulo();
+                case 5 -&gt; verVentas();
+                case 7 -&gt; modificarPrecio();
+                case 8 -&gt; inventarioPorCategoria();
+                case 9 -&gt; informeMensual();
+                case 10 -&gt; articulosEstancados();
+                case 0 -&gt; System.out.println(&quot;Cerrando HypeFlip. Hasta la vista!&quot;);
+                default -&gt; System.out.println(&quot;Opción no válida&quot;);
+            }
+        } while (opcion != 0);
+    }
+
+    private void verVentas() {
+        List&lt;Venta&gt; ventas = controlador.listarVentas();
+        if (ventas.isEmpty()){
+            System.out.println(&quot;\nNo hay ninguna venta en la base de datos\n&quot;);
+        } else {
+            mostrarTablaVentas(ventas);
+        }
+        System.out.println();
+    }
+
+    // Tabla de ventas reutilizada por &quot;Ver Ventas&quot; y por el informe mensual
+    private void mostrarTablaVentas(List&lt;Venta&gt; ventas) {
+        System.out.print(
+            &quot;&quot;&quot;
+
+            ------ Listado de Ventas ------
+
+            %-4s %-12s %-12s %10s %10s %6s
+            &quot;&quot;&quot;.formatted( &quot;ID&quot;, &quot;FECHA&quot;, &quot;SKU&quot;, &quot;VENTA&quot;, &quot;BENEFICIO&quot;, &quot;DÍAS&quot;)
+        );
+        for(Venta venta : ventas){
+            System.out.println(
+                &quot;%-4d %-12s %-12s %9.2f€ %9.2f€ %6d%n&quot;.formatted(
+                    venta.getId(),
+                    venta.getFechaVenta(),
+                    venta.getArticulo().getSku(),
+                    venta.getPrecioVenta(),
+                    venta.getBeneficio(),
+                    venta.getDiasEnStock()
+                )
+            );
+        }
+    }
+
+    private void venderArticulo() {
+        List&lt;Articulo&gt; articulos = controlador.listarArticulosEnStock();
+        mostrarTablaArticulos(articulos);
+        if (articulos.isEmpty()){
+            return;
+        }
+        String sku    = leerTexto(&quot;SKU          : &quot;);
+        double precio = leerDecimal(&quot;Precio Venta : &quot;);
+        LocalDate fecha = leerFecha();
+        if (controlador.venderArticulo(sku, precio, fecha)){
+            System.out.println(&quot;\nArtículo vendido con éxito!\n&quot;);
+        } else {
+            System.out.println(&quot;&quot;&quot;
+                ---------------------------------------------------------
+                Ha habido un problema al vender el artículo. Revise:
+
+                - No debe existir ningún artículo con ese SKU
+                - El precio debe ser MAYOR que 0
+                - La fecha no puede ser posterior a la fecha de hoy
+                ---------------------------------------------------------
+
+                &quot;&quot;&quot;);
+        }
+    }
+
+    private LocalDate leerFecha() {
+        System.out.println(&quot;¿La fecha es hoy? (s/n)&quot;);
+        String resp = scanner.nextLine().trim();
+        if (resp.equalsIgnoreCase(&quot;s&quot;)){
+            return LocalDate.now();
+        }
+        int año = leerEntero(&quot;Año        :&quot;);
+        int mes = leerEntero(&quot;Mes (1-12) :&quot;);
+        while (mes &lt; 1 || mes &gt; 12){
+            mes = leerEntero(&quot;Mes no válido. Mes (1-12) :&quot;);
+        }
+        int diasMes = YearMonth.of(año, mes).lengthOfMonth();
+        int diaMes = leerEntero(&quot;Día (1-%d) : &quot;.formatted(diasMes));
+        while (diaMes &lt; 1 || diaMes &gt; diasMes) {
+            diaMes = leerEntero(&quot;Día no válido. Día (1-%d) : &quot;.formatted(diasMes));
+        }
+        return LocalDate.of(año, mes, diaMes);
+    }
+
+    private void listarArticulos() {
+        List&lt;Articulo&gt; articulos = controlador.listarArticulos();
+        mostrarTablaArticulos(articulos);
+    }
+
+    private void mostrarTablaArticulos(List&lt;Articulo&gt; articulos) {
+        if (articulos.isEmpty()){
+            System.out.println(&quot;Todavía no hay registrado ningún artículo&quot;);
+        } else {
+            System.out.print(
+            &quot;&quot;&quot;
+            ---- Listado de Artículos ----
+            %-14s%-30s%-15s%-15s%-10s%-15s%-10s
+            &quot;&quot;&quot;.formatted(
+                &quot;SKU&quot;,
+                &quot;NOMBRE&quot;,
+                &quot;MARCA&quot;,
+                &quot;CATEGORÍA&quot;,
+                &quot;PRECIO&quot;,
+                &quot;FECHA&quot;,
+                &quot;ESTADO&quot;
+            ));
+            for(Articulo articulo:articulos){
+                System.out.println(
+                    &quot;%-14s%-30s%-15s%-15s%6.2f    %-15s%-10s&quot;.formatted(
+                        articulo.getSku(),
+                        articulo.getNombre(),
+                        articulo.getMarca(),
+                        articulo.getCategoria().getNombre(),
+                        articulo.getPrecioAdquisicion(),
+                        articulo.getFechaAdquisicion(),
+                        articulo.getEstado()
+                    )
+                );
+            }
+        }
+        System.out.println();
+    }
+
+    private void registrarArticulo() {
+        System.out.println(&quot;\n---- NUEVO ARTÍCULO ----&quot;);
+        String sku      = leerTexto(&quot;SKU                    : &quot;);
+        String nombre   = leerTexto(&quot;Nombre                 : &quot;);
+        String marca    = leerTexto(&quot;Marca                  : &quot;);
+        double precio   = leerDecimal(&quot;Precio de Adquisición :&quot;);
+        listarCategorias();
+        int idCategoria = leerEntero(&quot;ID de la categoría      :&quot;);
+        if (controlador.registrarArticulo(sku, nombre, marca, precio, idCategoria)){
+            System.out.println(&quot;\nArtículo registrado correctamente&quot;);
+        } else {
+            System.out.println(&quot;&quot;&quot;
+                ---------------------------------------------------------
+                Ha habido un problema al registrar el artículo. Revise:
+
+                - No debe existir ningún artículo con ese SKU
+                - El precio debe ser MAYOR que 0
+                - Debe existir una categoría con el ID indicado
+                ---------------------------------------------------------
+
+                &quot;&quot;&quot;);
+        }
+    }
+
+    private void listarCategorias() {
+        List&lt;Categoria&gt; categorias = controlador.listaCategorias();
+        // Mostrar los datos en una tabla
+        if (categorias.isEmpty()){
+            System.out.println(&quot;Todavía no hay ninguna categoria.&quot;);
+        } else {
+            System.out.print(&quot;&quot;&quot;
+
+                ----  Listado de Categorias ----
+                %-5s%-30s
+                &quot;&quot;&quot;.formatted(&quot;ID&quot;,&quot;NOMBRE&quot;));
+            for(Categoria categoria : categorias){
+                System.out.println(&quot;%3d  %-30s&quot;.formatted(categoria.getId(), categoria.getNombre()));
+            }
+        }
+        System.out.println();
+    }
+
+    // ===== DESAFÍO: INFORMES Y MANTENIMIENTO DEL INVENTARIO =====
+
+    private void modificarPrecio() {
+        System.out.println(&quot;\n---- MODIFICAR PRECIO DE ADQUISICIÓN ----&quot;);
+        List&lt;Articulo&gt; articulos = controlador.listarArticulosEnStock();
+        mostrarTablaArticulos(articulos);
+        if (articulos.isEmpty()){
+            return;
+        }
+        String sku         = leerTexto(&quot;SKU          : &quot;);
+        double nuevoPrecio = leerDecimal(&quot;Nuevo precio : &quot;);
+        if (controlador.modificarPrecio(sku, nuevoPrecio)){
+            System.out.println(&quot;\nPrecio modificado correctamente\n&quot;);
+        } else {
+            System.out.println(&quot;&quot;&quot;
+                ---------------------------------------------------------
+                Ha habido un problema al modificar el precio. Revise:
+
+                - Debe existir un artículo con ese SKU
+                - El artículo debe estar en STOCK (no vendido)
+                - El nuevo precio no puede ser negativo
+                ---------------------------------------------------------
+
+                &quot;&quot;&quot;);
+        }
+    }
+
+    private void inventarioPorCategoria() {
+        listarCategorias();
+        int idCategoria = leerEntero(&quot;ID de la categoría : &quot;);
+        List&lt;Articulo&gt; articulos = controlador.listarArticulosPorCategoria(idCategoria);
+        if (articulos.isEmpty()){
+            System.out.println(&quot;\nNo hay artículos en esa categoría (o la categoría no existe)\n&quot;);
+        } else {
+            mostrarTablaArticulos(articulos);
+        }
+    }
+
+    private void informeMensual() {
+        int anio = leerEntero(&quot;Año        : &quot;);
+        int mes  = leerEntero(&quot;Mes (1-12) : &quot;);
+        while (mes &lt; 1 || mes &gt; 12){
+            mes = leerEntero(&quot;Mes no válido. Mes (1-12) : &quot;);
+        }
+        List&lt;Venta&gt; ventas = controlador.listarVentasDelMes(anio, mes);
+        if (ventas.isEmpty()){
+            System.out.printf(&quot;%nNo hay ventas en %02d/%d%n%n&quot;, mes, anio);
+        } else {
+            mostrarTablaVentas(ventas);
+            System.out.printf(&quot;Beneficio de %02d/%d: %.2f €%n%n&quot;,
+                mes, anio, controlador.calcularBeneficioDelMes(anio, mes));
+        }
+    }
+
+    private void articulosEstancados() {
+        int dias = leerEntero(&quot;Mínimo de días en stock : &quot;);
+        while (dias &lt; 0){
+            dias = leerEntero(&quot;No puede ser negativo. Mínimo de días en stock : &quot;);
+        }
+        List&lt;Articulo&gt; estancados = controlador.listarArticulosEstancados(dias);
+        if (estancados.isEmpty()){
+            System.out.printf(&quot;%nNo hay artículos en stock comprados hace más de %d días%n%n&quot;, dias);
+        } else {
+            mostrarTablaArticulos(estancados);
+        }
+    }
+
+    private void mostrarMenu(){
+        System.out.print(
+            &quot;&quot;&quot;
+            =========== HypeFlip 2.0 ========
+            1. Ver Categorías
+            2. Registrar Artículo
+            3. Ver Inventario
+            4. Vender Artículo
+            5. Ver Ventas y Beneficio
+            7. Modificar Precio de Adquisición
+            8. Inventario por Categoría
+            9. Informe Mensual de Ventas
+            10. Artículos Estancados
+            0. Salir
+            
+            &quot;&quot;&quot;
+        );
+    }
+
+    public static void main(String[] args) {
+        VistaConsola vc = new VistaConsola(null, new Scanner(System.in));
+        vc.iniciar();
+    }
+    
+}
+</code></pre>
+<h4>Ideas clave</h4>
+<ul>
+<li><b>El truco del <code>nextLine()</code> de limpieza:</b> <code>nextInt()</code>/<code>nextDouble()</code> dejan el <code>\n</code> del Enter en el buffer; si después lees texto con <code>nextLine()</code>, lee una línea vacía. Por eso <code>leerEntero</code> y <code>leerDecimal</code> terminan con <code>scanner.nextLine()</code>.</li>
+<li><b><code>while (!scanner.hasNextInt())</code></b> repite hasta recibir un entero, sin que el programa explote con letras.</li>
+<li><b><code>switch</code> con flechas (<code>case 1 -&gt; ...</code>)</b>: no necesita <code>break</code>. El <code>do-while</code> garantiza que el menú sale al menos una vez.</li>
+<li><b>Mensaje de error genérico:</b> el controlador solo devuelve <code>false</code>; la vista lista las posibles causas.</li>
+<li><b><code>YearMonth.of(año, mes).lengthOfMonth()</code></b> da los días de ese mes (con bisiestos) para validar el día en <code>leerFecha</code>.</li>
+<li><b><code>mostrarTablaVentas</code></b> se reutiliza en "Ver ventas" y en el informe mensual: no se copia el código.</li>
+<li><b>Opciones 7-10</b> son las del desafío; en el menú falta el 6 (esa numeración es la del proyecto).</li>
+</ul>
+<p class="note"><b>Cosas que verás en el original:</b> un <code>import javax.swing.plaf.synth.SynthStyle</code> que no se usa en ninguna parte (se pudo colar con el autocompletado del IDE) y un <code>main</code> propio al final con <code>controlador = null</code>. El programa real arranca desde <code>app.Main</code>. Si lo escribes tú, puedes omitir ambas cosas sin que cambie nada.</p>
+</section><section id="p12"><h2>12. <code>Main</code>: el punto de montaje</h2>
+<p><b>Qué:</b> el único sitio donde se hace <code>new</code> de las implementaciones concretas y se conecta todo. Es el último paso porque necesita que existan todas las piezas.</p>
+<div class="file">src/main/java/hypeflip/app/Main.java</div><pre><code>package hypeflip.app;
+
+import java.time.LocalDate;
+import java.util.Scanner;
+
+import hypeflip.controller.TiendaController;
+import hypeflip.dao.ArticuloDAO;
+import hypeflip.dao.ArticuloDAOMemoria;
+import hypeflip.dao.CategoriaDAO;
+import hypeflip.dao.CategoriaDAOMemoria;
+import hypeflip.dao.VentaDAO;
+import hypeflip.dao.VentaDAOMemoria;
+import hypeflip.view.VistaConsola;
+
+public class Main {
+    public static void main(String[] args) {
+        // 1. MODELO (DAO)
+        CategoriaDAO categoriaDAO = new CategoriaDAOMemoria();
+        ArticuloDAO articuloDAO = new ArticuloDAOMemoria();
+        VentaDAO ventaDAO = new VentaDAOMemoria();
+
+        // 2. CONTROLADOR
+        TiendaController controlador = new TiendaController(articuloDAO, categoriaDAO, ventaDAO);
+
+        // 3. VISTA
+        VistaConsola vc = new VistaConsola(controlador, new Scanner(System.in));
+        cargarDatosDeEjemplo(controlador);
+        vc.iniciar();
+    }
+
+    private static void cargarDatosDeEjemplo(TiendaController controlador) {
+        controlador.registrarCategoria(1, &quot;Zapatillas&quot;);
+        controlador.registrarCategoria(2, &quot;Ropa&quot;);
+        controlador.registrarCategoria(3, &quot;Accesorios&quot;);
+
+        controlador.registrarArticulo(&quot;NK-JO1-RET&quot;, &quot;Jordan 1 Retro High Chicago&quot;, &quot;Nike&quot;,
+                180.0, 1, LocalDate.of(2026, 9, 1));
+        controlador.registrarArticulo(&quot;SP-HOO-BLK&quot;, &quot;Supreme Box Logo Hooded&quot;, &quot;Supreme&quot;,
+                220.0, 2, LocalDate.of(2026, 9, 15));
+        controlador.registrarArticulo(&quot;NE-CAP-NYY&quot;, &quot;Gorra 59FIFTY Yankees&quot;, &quot;New Era&quot;, 25.0, 3);
+
+        controlador.venderArticulo(&quot;NK-JO1-RET&quot;, 260.0, LocalDate.of(2026, 9, 20));
+    }
+}
+</code></pre>
+<p><b>Por qué en este orden:</b></p>
+<ol>
+<li><b>Modelo:</b> se eligen los DAO. <b>Es la única línea que cambiarías para guardar en un fichero</b>, por ejemplo <code>new ArticuloDAOFichero()</code>.</li>
+<li><b>Controlador:</b> recibe los DAO; el orden de los argumentos es el del constructor (<code>articuloDAO, categoriaDAO, ventaDAO</code>).</li>
+<li><b>Vista:</b> recibe el controlador y un <code>Scanner(System.in)</code>.</li>
+<li><code>cargarDatosDeEjemplo</code> usa el controlador (no los DAO) para sembrar 3 categorías, 3 artículos y 1 venta, de modo que el programa no arranque vacío y se prueben las reglas.</li>
+</ol>
+<p>Detalle: el último artículo se registra sin fecha → usa la sobrecarga de 5 argumentos (fecha de hoy).</p>
+</section><section id="p13"><h2>13. Compilar, ejecutar y comprobar</h2>
+<p><b>Con Maven</b> (Teoria2 §17 paso 8):</p>
+<div class="file tmp">Terminal, desde hypeflip/</div><pre><code>mvn compile
+mvn exec:java -Dexec.mainClass=&quot;hypeflip.app.Main&quot;
+</code></pre>
+<p><b>Sin Maven</b>, como en Teoria1 (paso 4): <code>javac</code> traduce a <code>.class</code> y <code>java</code> los ejecuta. <code>-d bin</code> es la carpeta de salida y <code>-cp bin</code> el classpath. Desde la carpeta <code>hypeflip/</code>:</p>
+<div class="file tmp">Terminal (PowerShell/CMD/bash)</div><pre><code>javac -encoding UTF-8 -d bin src/main/java/hypeflip/*/*.java
+java -cp bin hypeflip.app.Main
+</code></pre>
+<p class="note">Si en Windows ves símbolos raros en tildes y <code>€</code>: <code>chcp 65001</code> y ejecuta con <code>java -Dstdout.encoding=UTF-8 -cp bin hypeflip.app.Main</code>. Además, <code>Scanner.nextDouble()</code> usa el idioma del sistema: en español, los decimales se escriben con <b>coma</b> (<code>180,5</code>).</p>
+<h4>Lista de comprobación (la de Teoria2 paso 8, más el desafío)</h4>
+<ul>
+<li>Opción 1: salen las 3 categorías.</li>
+<li>Opción 3: salen 3 artículos; <code>NK-JO1-RET</code> aparece como <code>SOLD</code>.</li>
+<li>Opción 2: no deja registrar un SKU repetido, ni una categoría inexistente, ni un precio negativo.</li>
+<li>Opción 4: no deja vender un artículo ya vendido, ni con fecha futura, ni anterior a la compra.</li>
+<li>Opción 5: muestra la venta con beneficio 80,00 € y 19 días.</li>
+<li>Opción 7: cambia el precio de un artículo en stock; rechaza uno vendido.</li>
+<li>Opción 8: filtra por categoría. Opción 9: informe de 2026, mes 9. Opción 10: estancados con 0 días.</li>
+<li>Opción 0: sale limpiamente.</li>
+</ul>
+<p>Commit final de Teoria2: <code>feat: organizar HypeFlip en capas MVC con DAO en memoria basados en interfaces</code>.</p>
+</section><section id="p14"><h2>14. Repaso: preguntas de comprensión</h2>
+<ol>
+<li>¿Por qué el controlador recibe <code>ArticuloDAO</code> y no <code>ArticuloDAOMemoria</code>? ¿Qué línea de <code>Main</code> cambiarías para usar otro almacén?</li>
+<li>¿Por qué <code>listarTodos()</code> devuelve <code>new ArrayList&lt;&gt;(articulos)</code>?</li>
+<li>¿Por qué <code>venderArticulo</code> llama a <code>actualizar</code> si en memoria el objeto ya cambió?</li>
+<li>¿Por qué <code>getBeneficio()</code> se calcula y no se guarda?</li>
+<li>¿Qué diferencia hay entre <code>categoria.getId() == id</code> y <code>articulo.getSku().equalsIgnoreCase(sku)</code>? ¿Por qué no se usa <code>==</code> en la segunda?</li>
+<li>¿Qué ocurre si la vista llama directamente a <code>articuloDAO.añadir(...)</code>? ¿Qué reglas se saltaría?</li>
+<li>¿Por qué <code>registrarArticulo</code> comprueba <code>sku == null</code> antes que <code>sku.isBlank()</code>?</li>
+<li>¿Por qué <code>leerEntero</code> hace <code>scanner.nextLine()</code> tras <code>nextInt()</code>?</li>
+<li>Con <code>setPrecioAdquisicion(-45)</code>, ¿qué compara la condición del <code>if</code> en <code>Articulo</code>? ¿Qué debería comparar?</li>
+<li>¿Por qué <code>calcularBeneficioDelMes</code> llama a <code>listarVentasDelMes</code> en vez de repetir el filtro?</li>
+</ol>
+</section><section id="p15"><h2>Apéndice: mapa de los apuntes</h2>
+<table>
+<tr><th>Apuntes</th><th>Qué aprendes</th><th>Pasos de esta guía</th></tr>
+<tr><td>Teoria1 §2.1-2.3</td><td><code>package</code>, <code>import</code>, tipos primitivos y wrappers</td><td>1, 2-5</td></tr>
+<tr><td>Teoria1 §2.5-2.8</td><td>atributos, constructor, <code>this</code>, <code>new</code>, métodos</td><td>3-5</td></tr>
+<tr><td>Teoria1 §2.9</td><td>encapsulamiento, <code>final</code>, inmutabilidad</td><td>3-5</td></tr>
+<tr><td>Teoria1 §2.10</td><td>Git, <code>.gitignore</code>, commits semánticos</td><td>1, 6, 9, 10, 13</td></tr>
+<tr><td>Teoria2 §2.1-2.2</td><td><code>if</code>, <code>switch</code>, <code>for</code>, <code>do-while</code></td><td>8, 10, 11</td></tr>
+<tr><td>Teoria2 §2.5</td><td><code>String</code>: <code>equals</code>, <code>isBlank</code>, <code>format</code></td><td>4, 8, 10</td></tr>
+<tr><td>Teoria2 §2.6</td><td><code>List</code> / <code>ArrayList</code></td><td>8</td></tr>
+<tr><td>Teoria2 §2.7</td><td>interfaces</td><td>7</td></tr>
+<tr><td>Teoria2 §2.8</td><td>patrón DAO</td><td>7-9</td></tr>
+<tr><td>Teoria2 §2.9</td><td>patrón MVC</td><td>0, 10-12</td></tr>
+<tr><td>Teoria2 §3</td><td>tablas de API (<code>List</code>, <code>LocalDate</code>, <code>Scanner</code>)</td><td>5, 8, 10, 11</td></tr>
+<tr><td>Teoria2 §4</td><td>do's y don'ts</td><td>8, 10, 11</td></tr>
+</table>
+<p>Fuente del código de esta guía: <code>info/hypeflipJulen/hypeflip/src/main/java/hypeflip/**</code>, sin modificar.</p>
+</section>
+</main>
+</body>
+</html>
